@@ -1,29 +1,23 @@
-"""Extractors for operations, monitoring, backup, containers and identity depth.
+"""Extractors for monitoring, diagnostics and container operations.
 
 - Metric, log-search, activity-log and smart-detector alerts
   (``MONITORS / MONITORED_BY`` their scopes, ``INVOKES`` action groups);
   action groups (``INVOKES`` webhooks, functions, Logic Apps, runbooks,
   Event Hubs; e-mail addresses and phone numbers are dropped).
 - Diagnostic settings (the resource and the setting ``LOGS_TO`` the
-  workspace / storage, ``STREAMS_TO`` Event Hubs), data collection rules
-  and associations, maintenance configurations and their assignments
-  (``SCHEDULED_BY``), Automation runbooks, schedules, job schedules,
-  hybrid worker groups and update deployments, Arc machines and
-  extensions, App Configuration replicas.
-- Backup: Recovery Services protected items and policies, Azure Backup
-  instances and policies (``BACKUP_TO``), Site Recovery replicated items
-  (``REPLICATES_TO``), vault immutability, soft delete and CMK.
+  workspace / storage, ``STREAMS_TO`` Event Hubs), subscription activity
+  log export, data collection rules and associations, maintenance
+  configurations and their assignments (``SCHEDULED_BY``).
 - Containers: ACR replications (``REPLICATES_TO``), webhooks (``INVOKES``),
   tasks (``READS_FROM`` source repos, ``WRITES_TO`` the registry, timer
   ``SCHEDULED_BY``), scope maps and tokens (``GRANTS_ACCESS``); AKS Entra
   admin groups, OIDC issuer, trusted access, cluster extensions and Flux
   configurations (``READS_FROM`` Git).
-- Identity: user-assigned identity federated credentials (``IAM_TRUST``
-  from the AKS issuer or an external issuer), Key Vault keys and secrets
-  (metadata only: no values) with rotation policies.
-- Compute: Batch pools, Spring Apps, availability sets, proximity
-  placement and host groups; Azure Deployment Environments (dev centers,
-  projects, catalogs, environment types).
+
+The other operations areas live in their own modules, imported at the end
+of this one so they register too: Automation and Arc (``ops_automation``),
+backup and disaster recovery (``ops_backup``), identity depth, compute and
+Deployment Environments (``ops_platform``).
 """
 
 from __future__ import annotations
@@ -32,20 +26,16 @@ from typing import TYPE_CHECKING, Any
 
 from cloudg.inventory.aws_services._base import rel
 from cloudg.inventory.azure_graph.helpers import (
-    LOG_ANALYTICS_PREFIX,
     _get,
     _list,
     _lower,
     _path,
-    _rid,
-    _rids,
     host_of,
-    issuer_kind,
     parent_resource_id,
     principal_ref,
     subscription_ref,
 )
-from cloudg.inventory.azure_graph.registry import _Draft, _keyvault_key_ref, extractor, relation_row
+from cloudg.inventory.azure_graph.registry import _Draft, extractor, relation_row
 from cloudg.schema.models import EdgeType
 
 if TYPE_CHECKING:
@@ -261,316 +251,6 @@ def _maintenance_assignment(row: dict[str, Any], b: "AzureAssetBuilder") -> None
     )
 
 
-# ── Automation ──
-
-
-def _account_of(child_id: str | None) -> str | None:
-    return parent_resource_id(child_id)
-
-
-@extractor("microsoft.automation/automationaccounts/runbooks")
-def _x_runbook(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.md.update(
-        {
-            "runbook_type": _get(p, "runbookType"),
-            "state": _get(p, "state"),
-            "log_verbose": _get(p, "logVerbose"),
-        }
-    )
-
-
-@extractor("microsoft.automation/automationaccounts/schedules")
-def _x_automation_schedule(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.md.update(
-        {
-            "frequency": _get(p, "frequency"),
-            "interval": _get(p, "interval"),
-            "enabled": _get(p, "isEnabled"),
-            "next_run": _get(p, "nextRun"),
-        }
-    )
-
-
-@relation_row("microsoft.automation/automationaccounts/jobschedules")
-def _job_schedule(row: dict[str, Any], b: "AzureAssetBuilder") -> None:
-    p = row.get("properties") or {}
-    account = _account_of(row.get("id"))
-    runbook = _get(_get(p, "runbook") or {}, "name")
-    schedule = _get(_get(p, "schedule") or {}, "name")
-    if not account or not runbook:
-        return
-    runbook_id = f"{account}/runbooks/{runbook}"
-    if schedule:
-        b.defer(
-            f"{account}/schedules/{schedule}",
-            rel(runbook_id, EdgeType.MANAGES, "SCHEDULED_BY", description="job schedule"),
-        )
-    worker = _get(p, "runOn")
-    if worker:
-        b.defer(
-            runbook_id,
-            rel(
-                f"{account}/hybridRunbookWorkerGroups/{worker}",
-                EdgeType.REFERENCES,
-                "RUNS_ON",
-                description="hybrid worker group",
-            ),
-        )
-
-
-@extractor("microsoft.automation/automationaccounts/hybridrunbookworkergroups")
-def _x_worker_group(d: _Draft, b: "AzureAssetBuilder") -> None:
-    d.md["group_type"] = _get(d.props, "groupType")
-    d.md["credential"] = _path(d.props, "credential", "name")
-
-
-@relation_row(
-    "microsoft.automation/automationaccounts/hybridrunbookworkergroups/hybridrunbookworkers"
-)
-def _hybrid_worker(row: dict[str, Any], b: "AzureAssetBuilder") -> None:
-    p = row.get("properties") or {}
-    b.defer(
-        parent_resource_id(row.get("id")),
-        rel(
-            _get(p, "vmResourceId"),
-            EdgeType.CONTAINS,
-            "CLUSTER_CONTAINS_SERVICE",
-            description="hybrid worker",
-        ),
-    )
-
-
-@extractor("microsoft.automation/automationaccounts/softwareupdateconfigurations")
-def _x_update_configuration(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    cfg = _get(p, "updateConfiguration") or {}
-    d.md["schedule"] = _path(p, "scheduleInfo", "frequency")
-    for vm in _list(_get(cfg, "azureVirtualMachines")) + _list(_get(cfg, "nonAzureComputerNames")):
-        d.add(rel(vm, EdgeType.MANAGES, "SCHEDULED_BY", description="update deployment"))
-    for query in _list(_path(cfg, "targets", "azureQueries")):
-        for scope in _list(_get(query, "scope")):
-            d.add(
-                rel(scope, EdgeType.MANAGES, "SCHEDULED_BY", description="update deployment scope")
-            )
-
-
-@relation_row("microsoft.automation/automationaccounts/webhooks")
-def _automation_webhook(row: dict[str, Any], b: "AzureAssetBuilder") -> None:
-    p = row.get("properties") or {}
-    account = _account_of(row.get("id"))
-    runbook = _path(p, "runbook", "name")
-    if account and runbook:
-        from cloudg.inventory.azure_graph.integration import _set_md_later
-
-        _set_md_later(
-            b,
-            f"{account}/runbooks/{runbook}",
-            {"webhook_trigger": True, "webhook_expiry": _get(p, "expiryTime")},
-        )
-
-
-@extractor("microsoft.automation/automationaccounts")
-def _x_automation_account(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.md["local_auth_disabled"] = _get(p, "disableLocalAuth")
-    _keyvault_key_ref(d, _path(p, "encryption", "keyVaultProperties", "keyvaultUri"))
-
-
-# ── Arc, App Configuration ──
-
-
-@extractor("microsoft.hybridcompute/machines")
-def _x_arc_machine(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.md.update(
-        {
-            "arc": True,
-            "os_name": _get(p, "osName"),
-            "agent_version": _get(p, "agentVersion"),
-            "status": _get(p, "status"),
-            "machine_fqdn": _get(p, "machineFqdn"),
-        }
-    )
-    d.add(
-        rel(
-            _get(p, "privateLinkScopeResourceId"),
-            EdgeType.REFERENCES,
-            "DEPENDS_ON",
-            description="Arc private link scope",
-        )
-    )
-
-
-@extractor(
-    "microsoft.hybridcompute/machines/extensions", "microsoft.compute/virtualmachines/extensions"
-)
-def _x_machine_extension(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.md.update(
-        {
-            "publisher": _get(p, "publisher"),
-            "extension_type": _get(p, "type"),
-            "version": _get(p, "typeHandlerVersion"),
-        }
-    )
-    ws = _path(p, "settings", "workspaceId")
-    if ws:
-        d.add(rel(f"{LOG_ANALYTICS_PREFIX}{str(ws).lower()}", EdgeType.LOGS_TO, "LOGS_TO"))
-
-
-@extractor("microsoft.appconfiguration/configurationstores/replicas")
-def _x_appconfig_replica(d: _Draft, b: "AzureAssetBuilder") -> None:
-    d.alias(host_of(_get(d.props, "endpoint")))
-    store = parent_resource_id(d.id)
-    if store:
-        b.defer(
-            store,
-            rel(
-                d.id, EdgeType.REFERENCES, "REPLICATES_TO", description="App Configuration replica"
-            ),
-        )
-
-
-# ── backup and disaster recovery ──
-
-
-@extractor("microsoft.recoveryservices/vaults", "microsoft.dataprotection/backupvaults")
-def _x_vault_protection(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    security = _get(p, "securitySettings") or {}
-    redundancy = _get(p, "redundancySettings") or {}
-    d.md.update(
-        {
-            "immutability": _path(security, "immutabilitySettings", "state"),
-            "soft_delete": _path(security, "softDeleteSettings", "softDeleteState")
-            or _path(security, "softDeleteSettings", "state"),
-            "cross_region_restore": _get(redundancy, "crossRegionRestore"),
-            "storage_redundancy": _get(redundancy, "standardTierStorageRedundancy"),
-            "multi_user_authorization": _get(security, "multiUserAuthorization"),
-        }
-    )
-    _keyvault_key_ref(d, _path(p, "encryption", "keyVaultProperties", "keyUri"), "vault CMK")
-
-
-def _vault_of(child_id: str | None) -> str | None:
-    rid = str(child_id or "")
-    for marker in (
-        "/backupfabrics/",
-        "/replicationfabrics/",
-        "/backuppolicies/",
-        "/backupinstances/",
-        "/replicationpolicies/",
-    ):
-        cut = rid.lower().find(marker)
-        if cut > 0:
-            return rid[:cut]
-    return parent_resource_id(rid)
-
-
-@relation_row(
-    "microsoft.recoveryservices/vaults/backupfabrics/protectioncontainers/protecteditems",
-    "microsoft.dataprotection/backupvaults/backupinstances",
-)
-def _protected_item(row: dict[str, Any], b: "AzureAssetBuilder") -> None:
-    p = row.get("properties") or {}
-    source = (
-        _get(p, "sourceResourceId")
-        or _path(p, "dataSourceInfo", "resourceID")
-        or _path(p, "dataSourceInfo", "resourceId")
-    )
-    policy = _get(p, "policyId") or _path(p, "policyInfo", "policyId")
-    vault = _vault_of(row.get("id"))
-    state = (
-        _get(p, "protectionState")
-        or _path(p, "currentProtectionState")
-        or _get(p, "protectionStatus")
-    )
-    if not source:
-        return
-    details = {
-        "workload": _get(p, "workloadType") or _path(p, "dataSourceInfo", "datasourceType"),
-        "state": state,
-        "last_backup": _get(p, "lastBackupTime"),
-    }
-    b.defer(
-        source,
-        rel(
-            vault,
-            EdgeType.REFERENCES,
-            "BACKUP_TO",
-            description="protected by Azure Backup",
-            **details,
-        ),
-    )
-    b.defer(
-        policy or vault,
-        rel(source, EdgeType.MANAGES, "BACKUP_TO", description="backup protection", **details),
-    )
-    b.state.setdefault("backup_items", {}).setdefault(str(vault).lower(), 0)
-    b.state["backup_items"][str(vault).lower()] += 1
-
-
-@extractor(
-    "microsoft.recoveryservices/vaults/backuppolicies",
-    "microsoft.dataprotection/backupvaults/backuppolicies",
-)
-def _x_backup_policy(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    vault = _vault_of(d.id)
-    retention = _get(p, "retentionPolicy") or {}
-    d.md.update(
-        {
-            "management_type": _get(p, "backupManagementType") or _get(p, "objectType"),
-            "schedule": _path(p, "schedulePolicy", "scheduleRunFrequency"),
-            "daily_retention_days": _path(retention, "dailySchedule", "retentionDuration", "count"),
-            "protected_items": _get(p, "protectedItemsCount"),
-            "datasource_types": _list(_get(p, "datasourceTypes")),
-        }
-    )
-    d.add(rel(vault, EdgeType.REFERENCES, "BACKUP_TO", description="policy target vault"))
-
-
-@relation_row(
-    "microsoft.recoveryservices/vaults/replicationfabrics/replicationprotectioncontainers/replicationprotecteditems"
-)
-def _asr_item(row: dict[str, Any], b: "AzureAssetBuilder") -> None:
-    p = row.get("properties") or {}
-    details = _get(p, "providerSpecificDetails") or {}
-    source = _get(details, "fabricObjectId") or _get(details, "vmId") or _get(p, "fabricObjectId")
-    target = (
-        _get(details, "recoveryAzureVMId")
-        or _get(details, "selectedRecoveryAzureNetworkId")
-        or _get(details, "recoveryAzureResourceGroupId")
-    )
-    vault = _vault_of(row.get("id"))
-    if not isinstance(source, str) or not source.startswith("/"):
-        return
-    b.defer(
-        source,
-        rel(
-            target or vault,
-            EdgeType.REFERENCES,
-            "REPLICATES_TO",
-            description="Site Recovery replication",
-            health=_get(p, "replicationHealth"),
-            recovery_location=_get(details, "recoveryAzureLocation") or _get(p, "recoveryFabricId"),
-        ),
-    )
-    b.defer(
-        vault,
-        rel(source, EdgeType.MANAGES, "REPLICATES_TO", description="Site Recovery protected item"),
-    )
-
-
-@extractor("microsoft.recoveryservices/vaults/replicationpolicies")
-def _x_asr_policy(d: _Draft, b: "AzureAssetBuilder") -> None:
-    d.md["recovery_point_history_minutes"] = _path(
-        d.props, "providerSpecificDetails", "recoveryPointHistory"
-    )
-
-
 # ── containers ──
 
 
@@ -756,236 +436,6 @@ def _x_flux(d: _Draft, b: "AzureAssetBuilder") -> None:
     d.props = {k: v for k, v in p.items() if _lower(k) not in ("configurationprotectedsettings",)}
 
 
-# ── identity depth ──
-
-
-@extractor("microsoft.managedidentity/userassignedidentities")
-def _x_uami_client(d: _Draft, b: "AzureAssetBuilder") -> None:
-    client = _get(d.props, "clientId")
-    if isinstance(client, str) and client:
-        d.alias(f"azure-client-id:{client.lower()}")
-
-
-@extractor("microsoft.managedidentity/userassignedidentities/federatedidentitycredentials")
-def _x_federated_credential(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    identity = parent_resource_id(d.id)
-    issuer = str(_get(p, "issuer") or "").rstrip("/")
-    subject = _get(p, "subject")
-    kind = issuer_kind(issuer)
-    aks = kind == "aks"
-    d.md.update(
-        {
-            "issuer": issuer,
-            "subject": subject,
-            "audiences": _list(_get(p, "audiences")),
-            "issuer_kind": kind,
-        }
-    )
-    d.add(
-        rel(
-            identity,
-            EdgeType.IAM_TRUST,
-            "ROLE_ASSUMES_ROLE" if aks else "CROSS_ACCOUNT_TRUST",
-            description=f"tokens from {issuer} for {subject}",
-            subject=subject,
-        )
-    )
-    if identity and issuer:
-        b.defer(
-            identity,
-            rel(
-                issuer,
-                EdgeType.IAM_TRUST,
-                "ROLE_ASSUMES_ROLE",
-                reverse=True,
-                description="workload identity federation",
-                subject=subject,
-            ),
-        )
-
-
-@extractor("microsoft.keyvault/vaults/keys")
-def _x_kv_key(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    policy = _get(p, "rotationPolicy") or {}
-    actions = [_lower(_path(a, "action", "type")) for a in _list(_get(policy, "lifetimeActions"))]
-    d.md.update(
-        {
-            "key_type": _get(p, "kty"),
-            "key_size": _get(p, "keySize"),
-            "enabled": _path(p, "attributes", "enabled"),
-            "expires": _path(p, "attributes", "exp"),
-            "auto_rotation": "rotate" in actions,
-            "rotation_expiry": _path(policy, "attributes", "expiryTime"),
-            "exportable": _path(p, "attributes", "exportable"),
-        }
-    )
-    uri = _get(p, "keyUri")
-    d.alias(uri, _get(p, "keyUriWithVersion"))
-
-
-@extractor("microsoft.keyvault/vaults/secrets")
-def _x_kv_secret(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.md.update(
-        {
-            "content_type": _get(p, "contentType"),
-            "enabled": _path(p, "attributes", "enabled"),
-            "expires": _path(p, "attributes", "exp"),
-            "has_expiry": _path(p, "attributes", "exp") is not None,
-        }
-    )
-    d.alias(_get(p, "secretUri"))
-    # values are never inventory, even if a response carried one
-    d.props = {k: v for k, v in p.items() if _lower(k) != "value"}
-
-
-# ── compute ──
-
-
-@extractor("microsoft.batch/batchaccounts")
-def _x_batch_account(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.add(
-        rel(
-            _path(p, "autoStorage", "storageAccountId"),
-            EdgeType.REFERENCES,
-            "DEPENDS_ON",
-            description="auto storage",
-        )
-    )
-    d.add(
-        rel(
-            _path(p, "keyVaultReference", "id"),
-            EdgeType.REFERENCES,
-            "DEPENDS_ON",
-            description="Key Vault",
-        )
-    )
-    d.alias(host_of(_get(p, "accountEndpoint")))
-    d.md["pool_allocation_mode"] = _get(p, "poolAllocationMode")
-
-
-@extractor("microsoft.batch/batchaccounts/pools")
-def _x_batch_pool(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    net = _get(p, "networkConfiguration") or {}
-    d.add(rel(_get(net, "subnetId"), EdgeType.CONTAINS, "SUBNET_CONTAINS_INSTANCE", reverse=True))
-    public = _path(net, "publicIPAddressConfiguration", "provision")
-    d.md.update(
-        {
-            "vm_size": _get(p, "vmSize"),
-            "public_ip": public,
-            "current_nodes": _get(p, "currentDedicatedNodes"),
-        }
-    )
-    d.exposed = _lower(public) not in ("", "nopublicipaddresses")
-
-
-@extractor("microsoft.appplatform/spring")
-def _x_spring(d: _Draft, b: "AzureAssetBuilder") -> None:
-    net = _get(d.props, "networkProfile") or {}
-    for key in ("serviceRuntimeSubnetId", "appSubnetId"):
-        d.add(rel(_get(net, key), EdgeType.CONTAINS, "SUBNET_CONTAINS_INSTANCE", reverse=True))
-
-
-@extractor("microsoft.appplatform/spring/apps")
-def _x_spring_app(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    d.alias(host_of(_get(p, "url")), str(_get(p, "fqdn") or "").lower() or None)
-    d.md["public"] = _get(p, "public")
-    d.exposed = bool(_get(p, "public"))
-
-
-@extractor(
-    "microsoft.compute/availabilitysets",
-    "microsoft.compute/proximityplacementgroups",
-    "microsoft.compute/hostgroups",
-)
-def _x_placement_group(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    members = _rids(_get(p, "virtualMachines")) + _rids(_get(p, "virtualMachineScaleSets"))
-    d.md.update(
-        {
-            "member_count": len(members),
-            "fault_domains": _get(p, "platformFaultDomainCount"),
-            "update_domains": _get(p, "platformUpdateDomainCount"),
-        }
-    )
-    for member in members:
-        d.add(rel(member, EdgeType.CONTAINS, description="placement member"))
-    d.add(rel(_rid(_get(p, "proximityPlacementGroup")), EdgeType.CONTAINS, reverse=True))
-    for host in _rids(_get(p, "hosts")):
-        d.add(rel(host, EdgeType.CONTAINS, description="dedicated host"))
-
-
-# ── Azure Deployment Environments ──
-
-
-@extractor("microsoft.devcenter/projects")
-def _x_devcenter_project(d: _Draft, b: "AzureAssetBuilder") -> None:
-    d.add(
-        rel(_get(d.props, "devCenterId"), EdgeType.CONTAINS, reverse=True, description="dev center")
-    )
-    d.md["max_dev_boxes_per_user"] = _get(d.props, "maxDevBoxesPerUser")
-
-
-@extractor("microsoft.devcenter/devcenters/catalogs", "microsoft.devcenter/projects/catalogs")
-def _x_devcenter_catalog(d: _Draft, b: "AzureAssetBuilder") -> None:
-    from cloudg.inventory.azure_graph.integration import repository_ref
-
-    p = d.props
-    source = _get(p, "gitHub") or _get(p, "adoGit") or {}
-    url = _get(source, "uri")
-    d.md.update(
-        {"repository_url": url, "branch": _get(source, "branch"), "path": _get(source, "path")}
-    )
-    d.add(
-        rel(
-            repository_ref(b, url),
-            EdgeType.REFERENCES,
-            "READS_FROM",
-            description="environment catalog",
-        )
-    )
-    d.add(
-        rel(
-            host_of(_get(source, "secretIdentifier")),
-            EdgeType.REFERENCES,
-            "READS_FROM",
-            description="Git token",
-        )
-    )
-
-
-@extractor("microsoft.devcenter/projects/environmenttypes")
-def _x_environment_type(d: _Draft, b: "AzureAssetBuilder") -> None:
-    p = d.props
-    target = _get(p, "deploymentTargetId")
-    d.md["status"] = _get(p, "status")
-    d.add(rel(target, EdgeType.MANAGES, "OWNED_BY", description="deployment target"))
-    role_map = _path(p, "creatorRoleAssignment", "roles") or {}
-    d.md["creator_roles"] = sorted(role_map.keys()) if isinstance(role_map, dict) else []
-    for oid in (_get(p, "userRoleAssignments") or {}).keys():
-        b.note_principal(oid, None)
-        d.add(
-            rel(
-                principal_ref(oid),
-                EdgeType.GRANTS_ACCESS,
-                "POLICY_ALLOWS_ACTION",
-                reverse=True,
-                description="environment type user role",
-            )
-        )
-
-
-@extractor("microsoft.devcenter/devcenters")
-def _x_devcenter(d: _Draft, b: "AzureAssetBuilder") -> None:
-    d.md["dev_center_uri"] = _get(d.props, "devCenterUri")
-    d.alias(host_of(_get(d.props, "devCenterUri")))
-
-
 # ── subscription-level activity log export ──
 
 
@@ -1005,3 +455,10 @@ def _x_activity_log(d: _Draft, b: "AzureAssetBuilder") -> None:
 
 
 __all__: list[str] = []
+
+# Split-out service areas register their extractors on import.
+from cloudg.inventory.azure_graph import (  # noqa: E402,F401
+    ops_automation,
+    ops_backup,
+    ops_platform,
+)
