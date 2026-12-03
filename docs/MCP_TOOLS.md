@@ -6765,7 +6765,11 @@ Result by query type (`query_type` is rdflib's algebra name):
 | `AskQuery` | `answer` (boolean), empty `rows`. |
 | `ConstructQuery`, `DescribeQuery` | `rows` of `{subject, predicate, object}`. |
 
-`limit` is applied while reading the results, so a query whose patterns multiply out stops after `limit` rows instead of enumerating every combination; when more rows exist, `truncated` is true and a `hint` suggests `LIMIT` / `OFFSET`. Reading also stops after 60 seconds, with a `hint` to narrow the query. Clauses that need the whole solution set first (`ORDER BY`, aggregates, `DISTINCT` over a large set) and `CONSTRUCT` / `DESCRIBE` are bounded only by the tool's 120-second timeout. A `SELECT` result carries `variable_kinds`, which says whether each column holds URIs, literals or both (`term`).
+`limit` is applied while reading the results, so a query whose patterns multiply out stops after `limit` rows instead of enumerating every combination; when more rows exist, `truncated` is true and a `hint` suggests `LIMIT` / `OFFSET`. Reading also stops after 60 seconds, with a `hint` to narrow the query. Clauses that need the whole solution set first (`ORDER BY`, aggregates, `DISTINCT` over a large set) and `CONSTRUCT` / `DESCRIBE` do all their work before the first row, so on Linux and macOS each query runs in a forked worker process. A worker still busy 2 seconds after the 60-second deadline is killed, and the call fails with "SPARQL query stopped after 60s and was cancelled". The worker may also allocate at most 1 GiB beyond what the server already uses (Linux only); past that the call fails with a memory error. Windows has no fork, so there the query runs in a server thread and only the row deadline applies.
+
+At most two SPARQL queries run at once per server, and one per principal. Calls over a cap are not queued. They fail at once with an error result whose text starts with "SPARQL busy" and whose `cloudg/error_code` is `-31029`. The limits are the constants `QUERY_DEADLINE_S`, `KILL_GRACE_S`, `MAX_CONCURRENT_QUERIES`, `MAX_QUERIES_PER_PRINCIPAL` and `WORKER_MEMORY_HEADROOM` in `cloudg/mcp/catalog/_sparql.py`.
+
+A `SELECT` result carries `variable_kinds`, which says whether each column holds URIs, literals or both (`term`).
 
 The internet-reachable relation (the example in the tool's own description narrows it to relational databases, which returns no rows on the sample estate because nothing reaches the database directly):
 
