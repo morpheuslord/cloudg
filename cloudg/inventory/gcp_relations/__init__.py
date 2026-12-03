@@ -49,6 +49,7 @@ from cloudg.inventory.gcp_relations import (  # noqa: F401, E402
     cicd,
     containers_ext,
     data_ext,
+    databases,
     edge,
     governance,
     hybrid,

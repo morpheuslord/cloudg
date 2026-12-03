@@ -21,6 +21,7 @@ import asyncio
 import json
 import logging
 import re
+from dataclasses import dataclass
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
@@ -266,6 +267,41 @@ def error_code(exc: BaseException) -> str:
     return str((response.get("Error") or {}).get("Code", type(exc).__name__))
 
 
+@dataclass(frozen=True)
+class AssetDetails:
+    """The optional parts of an asset that ``AWSServiceMixin._asset`` takes.
+
+    Attributes:
+        region: Region override; None means the collector's region, "" a
+            global resource.
+        tags: AWS tags in any shape :func:`tag_dict` reads.
+        metadata: Extra metadata (copied, never changed in place).
+        relations: :func:`rel` entries; empty ones are dropped.
+        raw: The API response kept as ``raw_data``.
+        exposed: Reachable from the internet.
+        aliases: Other identifiers of the asset; empty ones are dropped.
+    """
+
+    region: str | None = None
+    tags: Any = None
+    metadata: dict[str, Any] | None = None
+    relations: Iterable[dict[str, Any] | None] = ()
+    raw: dict[str, Any] | None = None
+    exposed: bool = False
+    aliases: Iterable[str | None] = ()
+
+    def merged_metadata(self) -> dict[str, Any]:
+        """A copy of ``metadata`` with the non-empty relations and aliases added."""
+        md = dict(self.metadata or {})
+        rels = [r for r in self.relations if r]
+        if rels:
+            md["relations"] = rels
+        alias_list = [a for a in self.aliases if a]
+        if alias_list:
+            md["aliases"] = alias_list
+        return md
+
+
 class AWSServiceMixin:
     """Helpers shared by every deep-collector mixin."""
 
@@ -327,38 +363,25 @@ class AWSServiceMixin:
     def _account_ref(self) -> str:
         return f"arn:aws:iam::{self._account_id}:root"
 
-    def _asset(
-        self,
-        *,
-        arn: str,
-        name: str,
-        asset_type: AssetType,
-        region: str | None = None,
-        tags: Any = None,
-        metadata: dict[str, Any] | None = None,
-        relations: Iterable[dict[str, Any] | None] = (),
-        raw: dict[str, Any] | None = None,
-        exposed: bool = False,
-        aliases: Iterable[str | None] = (),
-    ) -> CloudAsset:
-        md = dict(metadata or {})
-        rels = [r for r in relations if r]
-        if rels:
-            md["relations"] = rels
-        alias_list = [a for a in aliases if a]
-        if alias_list:
-            md["aliases"] = alias_list
+    def _asset(self, *, arn: str, name: str, asset_type: AssetType, **details: Any) -> CloudAsset:
+        """Build an AWS asset owned by this collector's account.
+
+        ``details`` are the optional :class:`AssetDetails` fields (region,
+        tags, metadata, relations, raw, exposed, aliases); an unknown name
+        raises TypeError.
+        """
+        d = AssetDetails(**details)
         return CloudAsset(
             arn=arn,
             name=name or arn,
             asset_type=asset_type,
             provider=CloudProvider.AWS,
-            region=self._region if region is None else region,
+            region=self._region if d.region is None else d.region,
             account_id=self._account_id,
-            tags=tag_dict(tags),
-            metadata=md,
-            raw_data=raw or {},
-            is_internet_exposed=exposed,
+            tags=tag_dict(d.tags),
+            metadata=d.merged_metadata(),
+            raw_data=d.raw or {},
+            is_internet_exposed=d.exposed,
         )
 
     def _disabled_asset(

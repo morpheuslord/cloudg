@@ -10,6 +10,8 @@ from the service APIs by :mod:`cloudg.inventory.gcp_sources`.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from string import Formatter
 from typing import Any
 
 from cloudg.inventory.gcp_relations._refs import crm_ref, host_target, parent_of
@@ -32,57 +34,71 @@ _LABEL_RE = re.compile(r"resource\.labels?\.\"?([a-z_]+)\"?\s*(?:==|=|:)\s*\"([^
 _TYPE_RE = re.compile(r"resource\.type\s*(?:==|=)\s*\"([a-z0-9_.]+)\"")
 
 
+@dataclass(frozen=True)
+class _MonitoredRule:
+    """One way to name a monitored resource: a template over its labels.
+
+    ``{p}`` is the project and ``{loc}`` the location; any other field is a
+    label. The rule applies only when every field it uses, and every name in
+    ``needs``, has a value.
+    """
+
+    template: str
+    needs: tuple[str, ...] = ()
+
+    def resolve(self, values: dict[str, Any]) -> str | None:
+        fields = [f for _, f, _, _ in Formatter().parse(self.template) if f]
+        if all(values.get(f) for f in (*fields, *self.needs)):
+            return self.template.format_map(values)
+        return None
+
+
+_R = _MonitoredRule
+_RUN = "//run.googleapis.com/projects/{p}/locations/{loc}"
+# A service name wins over a job name.
+_CLOUD_RUN = (_R(_RUN + "/services/{service_name}"), _R(_RUN + "/jobs/{job_name}"))
+_FUNCTION = (
+    _R("//cloudfunctions.googleapis.com/projects/{p}/locations/{loc}/functions/{function_name}"),
+)
+_CLUSTER = (_R("//container.googleapis.com/projects/{p}/locations/{loc}/clusters/{cluster_name}"),)
+# Monitored-resource type -> rules, tried in order (k8s_* types share _CLUSTER).
+_MONITORED: dict[str, tuple[_MonitoredRule, ...]] = {
+    "gce_instance": (
+        _R("//compute.googleapis.com/projects/{p}/zones/{zone}/instances/{instance_id}"),
+        _R("gcp-instance-id:{p}/{instance_id}"),
+    ),
+    "gcs_bucket": (_R("//storage.googleapis.com/{bucket_name}", needs=("p",)),),
+    "pubsub_topic": (_R("//pubsub.googleapis.com/projects/{p}/topics/{topic_id}"),),
+    "pubsub_subscription": (
+        _R("//pubsub.googleapis.com/projects/{p}/subscriptions/{subscription_id}"),
+    ),
+    "bigquery_dataset": (_R("//bigquery.googleapis.com/projects/{p}/datasets/{dataset_id}"),),
+    "spanner_instance": (_R("//spanner.googleapis.com/projects/{p}/instances/{instance_id}"),),
+    "https_lb_rule": (
+        _R("//compute.googleapis.com/projects/{p}/global/forwardingRules/{forwarding_rule_name}"),
+    ),
+    "cloud_run_revision": _CLOUD_RUN,
+    "cloud_run_job": _CLOUD_RUN,
+    "cloud_function": _FUNCTION,
+    "cloud_run_function": _FUNCTION,
+}
+
+
 def _monitored(rtype: str, labels: dict[str, str], project: str | None) -> str | None:
     """Full name of the one resource a monitored-resource type + labels pin down."""
     p = labels.get("project_id") or project
     loc = labels.get("location") or labels.get("region") or labels.get("zone")
-    if rtype == "gce_instance" and labels.get("instance_id") and p:
-        zone = labels.get("zone")
-        if zone:
-            return f"//compute.googleapis.com/projects/{p}/zones/{zone}/instances/{labels['instance_id']}"
-        return f"gcp-instance-id:{p}/{labels['instance_id']}"
-    simple = {
-        "gcs_bucket": ("bucket_name", lambda v: f"//storage.googleapis.com/{v}"),
-        "pubsub_topic": ("topic_id", lambda v: f"//pubsub.googleapis.com/projects/{p}/topics/{v}"),
-        "pubsub_subscription": (
-            "subscription_id",
-            lambda v: f"//pubsub.googleapis.com/projects/{p}/subscriptions/{v}",
-        ),
-        "bigquery_dataset": (
-            "dataset_id",
-            lambda v: f"//bigquery.googleapis.com/projects/{p}/datasets/{v}",
-        ),
-        "spanner_instance": (
-            "instance_id",
-            lambda v: f"//spanner.googleapis.com/projects/{p}/instances/{v}",
-        ),
-        "https_lb_rule": (
-            "forwarding_rule_name",
-            lambda v: f"//compute.googleapis.com/projects/{p}/global/forwardingRules/{v}",
-        ),
-    }
-    if rtype in simple:
-        key, build = simple[rtype]
-        return build(labels[key]) if labels.get(key) and p else None
     if rtype == "cloudsql_database" and ":" in labels.get("database_id", ""):
         proj, inst = labels["database_id"].split(":", 1)
         return f"//cloudsql.googleapis.com/projects/{proj}/instances/{inst}"
-    if rtype in ("cloud_run_revision", "cloud_run_job") and p and loc:
-        if labels.get("service_name"):
-            return f"//run.googleapis.com/projects/{p}/locations/{loc}/services/{labels['service_name']}"
-        if labels.get("job_name"):
-            return f"//run.googleapis.com/projects/{p}/locations/{loc}/jobs/{labels['job_name']}"
-    if (
-        rtype in ("cloud_function", "cloud_run_function")
-        and p
-        and loc
-        and labels.get("function_name")
-    ):
-        return f"//cloudfunctions.googleapis.com/projects/{p}/locations/{loc}/functions/{labels['function_name']}"
-    if rtype.startswith("k8s_") and p and loc and labels.get("cluster_name"):
-        return f"//container.googleapis.com/projects/{p}/locations/{loc}/clusters/{labels['cluster_name']}"
     if rtype == "redis_instance" and labels.get("instance_id"):
         return full_name(labels["instance_id"], "redis")
+    rules = _MONITORED.get(rtype) or (_CLUSTER if rtype.startswith("k8s_") else ())
+    values = {**labels, "p": p, "loc": loc}
+    for rule in rules:
+        name = rule.resolve(values)
+        if name:
+            return name
     return None
 
 

@@ -4,7 +4,8 @@ recommender and Sensitive Data Protection discovery coverage."""
 
 from __future__ import annotations
 
-from typing import Any
+from functools import partial
+from typing import Any, Callable
 
 from cloudg.inventory.gcp_relations.names import image_repository
 from cloudg.inventory.gcp_sources.base import SourceContext, SourceRun, source
@@ -32,39 +33,38 @@ def _project(parent: str) -> str | None:
     return parent.split("/", 1)[1] if parent.startswith("projects/") else None
 
 
-def _scc_parent(ctx: SourceContext, run: SourceRun, parent: str) -> list[CloudAsset]:
-    """SCC activation, services, sources and exports at one parent."""
-    project = _project(parent)
-    services_url = f"{_SCCM}/{parent}/locations/global/securityCenterServices"
-    before = (len(run.disabled), len(run.errors))
-    services = ctx.items(run, services_url, "securityCenterServices", tolerate=False)
-    unreachable = (len(run.disabled), len(run.errors)) != before
-    active = [s for s in services if s.get("effectiveEnablementState") == "ENABLED"]
-    out: list[CloudAsset] = []
-    if unreachable or not active:
-        if len(run.errors) > before[1]:
-            return out  # permission problem: unknown, not "not enabled"
-        out.append(
-            ctx.placeholder(
-                "scc", parent, AssetType.SECURITY_HUB, "Security Command Center", gcp_type=_SCC_TYPE
-            )
+def _scc_placeholders(ctx: SourceContext, parent: str) -> list[CloudAsset]:
+    """Stand-ins marked "not enabled" for SCC and its core services at one parent."""
+    out = [
+        ctx.placeholder(
+            "scc", parent, AssetType.SECURITY_HUB, "Security Command Center", gcp_type=_SCC_TYPE
         )
-        for sid, (atype, label) in SCC_SERVICES.items():
-            out.append(ctx.placeholder(sid, parent, atype, label, gcp_type=_SVC_TYPE))
-        return out
+    ]
+    for sid, (atype, label) in SCC_SERVICES.items():
+        out.append(ctx.placeholder(sid, parent, atype, label, gcp_type=_SVC_TYPE))
+    return out
+
+
+def _scc_hub(
+    ctx: SourceContext, run: SourceRun, parent: str, build: Callable[..., CloudAsset | None]
+) -> CloudAsset | None:
+    """The SCC activation itself; the tier is only readable at an organization."""
     tier = None
     if parent.startswith("organizations/"):
         sub = ctx.get(run, f"{_SCC}/v1beta2/{parent}/subscription", tolerate=True) or {}
         tier = sub.get("tier")
-    hub = ctx.build(
+    return build(
         f"//securitycenter.googleapis.com/{parent}/securityCenter",
         _SCC_TYPE,
         {"parent": parent, "tier": tier, "enabled": True, "displayName": "Security Command Center"},
-        project=project,
-        source_name="scc",
-        global_resource=project is None,
     )
-    out.append(hub)
+
+
+def _scc_services(
+    services: list[dict[str, Any]], build: Callable[..., CloudAsset | None]
+) -> list[CloudAsset]:
+    """One asset per SCC service, typed by what the service does."""
+    out: list[CloudAsset] = []
     for svc in services:
         name = svc.get("name")
         if not isinstance(name, str):
@@ -72,17 +72,22 @@ def _scc_parent(ctx: SourceContext, run: SourceRun, parent: str) -> list[CloudAs
         sid = name.rsplit("/", 1)[-1]
         atype, label = SCC_SERVICES.get(sid, (AssetType.SECURITY_HUB, sid))
         enabled = svc.get("effectiveEnablementState") == "ENABLED"
-        asset = ctx.build(
+        asset = build(
             f"//securitycentermanagement.googleapis.com/{name}",
             _SVC_TYPE,
             {**svc, "displayName": label if enabled else f"{label} (not enabled)"},
-            project=project,
-            source_name="scc",
-            global_resource=project is None,
         )
         if asset is not None:
             asset.asset_type = atype
             out.append(asset)
+    return out
+
+
+def _scc_children(
+    ctx: SourceContext, run: SourceRun, parent: str, build: Callable[..., CloudAsset | None]
+) -> list[CloudAsset | None]:
+    """Finding sources, notification configs and BigQuery exports at one parent."""
+    out: list[CloudAsset | None] = []
     for key, kind in (
         ("sources", "securitycenter.googleapis.com/Source"),
         ("notificationConfigs", "securitycenter.googleapis.com/NotificationConfig"),
@@ -91,16 +96,28 @@ def _scc_parent(ctx: SourceContext, run: SourceRun, parent: str) -> list[CloudAs
         for item in ctx.items(run, f"{_SCC}/v1/{parent}/{key}", key, tolerate=key != "sources"):
             name = item.get("name")
             if isinstance(name, str):
-                out.append(
-                    ctx.build(
-                        f"//securitycenter.googleapis.com/{name}",
-                        kind,
-                        item,
-                        project=project,
-                        source_name="scc",
-                        global_resource=project is None,
-                    )
-                )
+                out.append(build(f"//securitycenter.googleapis.com/{name}", kind, item))
+    return out
+
+
+def _scc_parent(ctx: SourceContext, run: SourceRun, parent: str) -> list[CloudAsset]:
+    """SCC activation, services, sources and exports at one parent."""
+    project = _project(parent)
+    services_url = f"{_SCCM}/{parent}/locations/global/securityCenterServices"
+    before = (len(run.disabled), len(run.errors))
+    services = ctx.items(run, services_url, "securityCenterServices", tolerate=False)
+    unreachable = (len(run.disabled), len(run.errors)) != before
+    active = [s for s in services if s.get("effectiveEnablementState") == "ENABLED"]
+    if unreachable or not active:
+        if len(run.errors) > before[1]:
+            return []  # permission problem: unknown, not "not enabled"
+        return _scc_placeholders(ctx, parent)
+    build = partial(ctx.build, project=project, source_name="scc", global_resource=project is None)
+    out = [
+        _scc_hub(ctx, run, parent, build),
+        *_scc_services(services, build),
+        *_scc_children(ctx, run, parent, build),
+    ]
     return [a for a in out if a is not None]
 
 
@@ -146,6 +163,49 @@ def _occurrence_summary(ctx: SourceContext, occurrences: list[dict[str, Any]]) -
     return images
 
 
+def _vulnerability_summary(ctx: SourceContext, run: SourceRun, project: str) -> CloudAsset | None:
+    """One project's vulnerability summary, or a placeholder when scanning is off."""
+    svc = ctx.get(
+        run,
+        f"{_SU}/projects/{project}/services/containerscanning.googleapis.com",
+        tolerate=True,
+    )
+    if svc and svc.get("state") == "DISABLED":
+        return ctx.placeholder(
+            "artifact-analysis",
+            f"projects/{project}",
+            AssetType.VULNERABILITY_SCANNER,
+            "Artifact Analysis vulnerability scanning",
+            gcp_type="containeranalysis.googleapis.com/VulnerabilitySummary",
+        )
+    res = run.call(
+        ctx.rest.list,
+        f"{_CA}/projects/{project}/occurrences",
+        "occurrences",
+        {"filter": 'kind="VULNERABILITY"'},
+        page_size=1000,
+        max_items=ctx.options.max_vulnerability_occurrences,
+    )
+    if res is None:
+        return None
+    occurrences, truncated = res
+    data = {
+        "parent": f"projects/{project}",
+        "images": _occurrence_summary(ctx, occurrences),
+        "occurrence_count": len(occurrences),
+        "truncated": truncated,
+        "enabled": True,
+        "displayName": "Artifact Analysis vulnerabilities",
+    }
+    return ctx.build(
+        f"//containeranalysis.googleapis.com/projects/{project}/vulnerabilitySummary",
+        "containeranalysis.googleapis.com/VulnerabilitySummary",
+        data,
+        project=project,
+        source_name="artifact_analysis",
+    )
+
+
 @source("artifact_analysis", "security")
 def artifact_analysis(ctx: SourceContext, run: SourceRun) -> list[CloudAsset]:
     """Artifact Analysis vulnerability occurrences per image, per project with registries."""
@@ -157,54 +217,11 @@ def artifact_analysis(ctx: SourceContext, run: SourceRun) -> list[CloudAsset]:
         )
         if a.account_id
     }
-    out: list[CloudAsset] = []
-    for project, _number in ctx.projects():
-        if project not in registry_projects:
-            continue
-        svc = ctx.get(
-            run,
-            f"{_SU}/projects/{project}/services/containerscanning.googleapis.com",
-            tolerate=True,
-        )
-        if svc and svc.get("state") == "DISABLED":
-            out.append(
-                ctx.placeholder(
-                    "artifact-analysis",
-                    f"projects/{project}",
-                    AssetType.VULNERABILITY_SCANNER,
-                    "Artifact Analysis vulnerability scanning",
-                    gcp_type="containeranalysis.googleapis.com/VulnerabilitySummary",
-                )
-            )
-            continue
-        res = run.call(
-            ctx.rest.list,
-            f"{_CA}/projects/{project}/occurrences",
-            "occurrences",
-            {"filter": 'kind="VULNERABILITY"'},
-            page_size=1000,
-            max_items=ctx.options.max_vulnerability_occurrences,
-        )
-        if res is None:
-            continue
-        occurrences, truncated = res
-        data = {
-            "parent": f"projects/{project}",
-            "images": _occurrence_summary(ctx, occurrences),
-            "occurrence_count": len(occurrences),
-            "truncated": truncated,
-            "enabled": True,
-            "displayName": "Artifact Analysis vulnerabilities",
-        }
-        out.append(
-            ctx.build(
-                f"//containeranalysis.googleapis.com/projects/{project}/vulnerabilitySummary",
-                "containeranalysis.googleapis.com/VulnerabilitySummary",
-                data,
-                project=project,
-                source_name="artifact_analysis",
-            )
-        )
+    out = [
+        _vulnerability_summary(ctx, run, project)
+        for project, _number in ctx.projects()
+        if project in registry_projects
+    ]
     return [a for a in out if a is not None]
 
 
