@@ -48,6 +48,7 @@ from cloudg.mcp.layer_output import (
     shape_resource,
     shape_tool_result,
     transform_error,
+    wrap_handler_exception,
 )
 from cloudg.mcp.schema import validate_arguments
 from cloudg.mcp.transforms.base import TransformContext
@@ -101,9 +102,12 @@ dumps = render_json
 _URI_KEYWORD: dict[Any, bool] = {}
 
 
-def _policy_call(fn: Callable[..., Any], *args: Any, uri: str | None = None) -> Any:
-    """Call a policy method, passing the concrete resource ``uri`` when the
-    policy accepts it (older policies only match the spec's own URI)."""
+def _policy_call(
+    fn: Callable[..., Any], *args: Any, uri: str | tuple[str, ...] | None = None
+) -> Any:
+    """Call a policy method, passing the concrete resource ``uri`` (or its
+    forms, see :meth:`CloudGMCPLayer._resource_terminal`) when the policy
+    accepts it (older policies only match the spec's own URI)."""
     if uri is not None:
         key = getattr(fn, "__func__", fn)
         accepts = _URI_KEYWORD.get(key)
@@ -367,16 +371,14 @@ class CloudGMCPLayer:
 
     async def _invoke_guarded(self, info: CallInfo, kwargs: dict[str, Any]) -> Any:
         """:meth:`_invoke` for resources and prompts: an unexpected handler
-        exception becomes an internal :class:`MCPLayerError` (transformed by
-        the caller) instead of leaking raw exception text through an
-        adapter."""
+        exception becomes a generic internal :class:`MCPLayerError` with a
+        log ref, never the raw exception text."""
         try:
             return await self._invoke(info.spec.handler, info.context, kwargs)
         except MCPLayerError:
             raise
         except Exception as exc:
-            logger.exception("%s %s failed", info.kind.capitalize(), info.name)
-            raise MCPLayerError(f"{type(exc).__name__}: {exc}") from None
+            raise wrap_handler_exception(info.kind, info.name, exc) from None
 
     def _record(self, hook: str, *args: Any) -> None:
         """Call an optional policy audit hook (``record_hidden`` /
@@ -445,10 +447,8 @@ class CloudGMCPLayer:
         except asyncio.TimeoutError:
             return error_result(scope, f"Tool {spec.name} timed out", "timeout")
         except Exception as exc:
-            logger.exception("Tool %s failed", spec.name)
-            # Exception text often quotes ARNs / account ids: it goes
-            # through the same output pipeline as a normal result.
-            return error_result(scope, f"{type(exc).__name__}: {exc}", "handler_error")
+            err = wrap_handler_exception("tool", spec.name, exc)
+            return error_result(scope, err.message, "handler_error", err.data)
         result, report = shape_tool_result(scope, raw, info.context.links, self.max_output_chars)
         if report:
             result.meta[f"{META_PREFIX}transforms"] = report
@@ -505,10 +505,21 @@ class CloudGMCPLayer:
             raise transform_error(self._scope(info), exc) from None
 
     async def _resource_terminal(self, info: CallInfo) -> list[Any]:
-        spec = info.spec
+        """Check access on the URI as sent and on the URI with pseudonyms
+        restored, so a deny rule on real names (``cloudg://assets/bastion*``)
+        also stops a request that names the asset by its token."""
+        spec, check = info.spec, self.policy.check_call
         canonical = info.context.meta.get(URI_META_KEY, info.name)
-        _policy_call(self.policy.check_call, spec, info.principal, info.arguments, uri=canonical)
-        values = self._untransform(info, info.arguments)
+        try:
+            values = self._untransform(info, info.arguments)
+        except MCPLayerError as exc:
+            # a denial still wins over a refused input, and is audited as one
+            _policy_call(check, spec, info.principal, info.arguments, uri=canonical)
+            self._record("record_rejection", spec, info.principal, info.arguments, exc)
+            raise
+        real = spec.canonical(values) if isinstance(spec, ResourceTemplateSpec) else canonical
+        uri = canonical if real == canonical else (canonical, real)
+        _policy_call(check, spec, info.principal, info.arguments, uri=uri)
         raw = await self._invoke_guarded(info, values)
         return shape_resource(self._scope(info), raw, info.name, spec.mime_type)
 

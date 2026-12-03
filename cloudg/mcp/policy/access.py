@@ -64,14 +64,22 @@ def _idents(spec: Any) -> tuple[str, ...]:
     return tuple(out)
 
 
-def idents_with_uri(spec: Any, uri: str | None) -> tuple[str, ...]:
+def idents_with_uri(spec: Any, uri: str | tuple[str, ...] | None) -> tuple[str, ...]:
     """The spec's identifiers plus a concrete requested URI, raw and
     percent-decoded (``cloudg://graph/%64%33`` is ``cloudg://graph/d3``), so
-    URI globs in allow / deny lists also see what the client asked for."""
+    URI globs in allow / deny lists also see what the client asked for.
+
+    ``uri`` may also be several forms of one request, such as the URI as
+    sent (with pseudonyms) and the URI with real values restored. A deny
+    glob then matches if it matches any form, and an allow glob only has
+    to match one of them.
+    """
     base = _idents(spec)
     if not uri:
         return base
-    extra = [u for u in dict.fromkeys((str(uri), unquote(str(uri)))) if u not in base]
+    forms = (uri,) if isinstance(uri, str) else uri
+    every = (f for u in forms for f in (str(u), unquote(str(u))))
+    extra = [u for u in dict.fromkeys(every) if u not in base]
     return (*base, *extra)
 
 
