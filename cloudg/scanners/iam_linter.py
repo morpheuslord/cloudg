@@ -113,11 +113,12 @@ class IAMLinter(ScannerErrorLog):
             if not policy_doc:
                 continue
 
-            # Ensure it's a JSON string
-            if isinstance(policy_doc, dict):
-                policy_str = json.dumps(policy_doc)
+            # Ensure it's a JSON string. Lists and numbers are dumped as JSON too,
+            # so the wildcard check sees them for what they are.
+            if isinstance(policy_doc, str):
+                policy_str = policy_doc
             else:
-                policy_str = str(policy_doc)
+                policy_str = json.dumps(policy_doc, default=str)
 
             # Run Parliament linting
             if self._parliament_available:
@@ -172,7 +173,14 @@ class IAMLinter(ScannerErrorLog):
         return findings
 
     def _check_wildcards(self, policy_str: str, asset: CloudAsset) -> list[Finding]:
-        """Check for wildcard permissions (Action: * or Resource: *)."""
+        """Check for wildcard permissions (Action: * or Resource: *).
+
+        A policy that is valid JSON but not an object is recorded in
+        ``failures`` (raised with ``strict=True``), like a parliament failure.
+        A single statement dict counts as a one-item list, as AWS allows, and
+        anything in Statement that is not a dict is skipped, so one odd
+        policy never stops the rest of the scan.
+        """
         findings: list[Finding] = []
 
         try:
@@ -180,34 +188,53 @@ class IAMLinter(ScannerErrorLog):
         except json.JSONDecodeError:
             return findings
 
+        if not isinstance(policy, dict):
+            self._fail(
+                ScannerExecutionError(
+                    self.scanner_name,
+                    f"policy {asset.name} is a JSON {type(policy).__name__}, not an object",
+                    target=asset.name,
+                ),
+                stops_run=False,
+            )
+            return findings
+
         statements = policy.get("Statement", [])
         if isinstance(statements, dict):
             statements = [statements]
+        if not isinstance(statements, list):
+            return findings
 
         for statement in statements:
-            findings.extend(self._check_statement_wildcards(statement, asset))
+            if isinstance(statement, dict):
+                findings.extend(self._check_statement_wildcards(statement, asset))
 
         return findings
 
     def _check_statement_wildcards(self, statement: dict, asset: CloudAsset) -> list[Finding]:
         """Check a single policy statement for wildcard permissions."""
         findings: list[Finding] = []
+        if statement.get("Effect") != "Allow":
+            return findings
 
-        effect = statement.get("Effect", "")
         actions = statement.get("Action", [])
         resources = statement.get("Resource", [])
 
-        if isinstance(actions, str):
-            actions = [actions]
-        if isinstance(resources, str):
-            resources = [resources]
+        # Action and Resource may be one string or a list; anything else
+        # (a number, null, an object) holds no wildcard we can read.
+        actions = [actions] if isinstance(actions, str) else actions
+        resources = [resources] if isinstance(resources, str) else resources
+        if not isinstance(actions, list):
+            actions = []
+        if not isinstance(resources, list):
+            resources = []
 
         # Check for wildcard actions
-        if effect == "Allow" and "*" in actions:
+        if "*" in actions:
             findings.append(self._wildcard_action_finding(statement, asset))
 
         # Check for wildcard resources with sensitive actions
-        if effect == "Allow" and "*" in resources:
+        if "*" in resources:
             if self._has_sensitive_actions(actions) or "*" in actions:
                 findings.append(self._wildcard_resource_finding(statement, asset))
 

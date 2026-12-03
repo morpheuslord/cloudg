@@ -295,6 +295,169 @@ class TestAnalyzeWithoutSetuptools:
         assert sys.modules["pkg_resources"] is None
 
 
+VERSION = "2012-10-17"
+
+# Shapes a policy document should never have but sometimes does. Each value is
+# (policy_document, is_json_object): non-objects must land in ``failures``.
+MALFORMED_POLICIES = {
+    "string-statement": ({"Version": VERSION, "Statement": "Allow everything"}, True),
+    "number-statement": ({"Version": VERSION, "Statement": 42}, True),
+    "list-of-strings": ({"Version": VERSION, "Statement": ["s3:*", "*"]}, True),
+    "null-statement": ({"Version": VERSION, "Statement": None}, True),
+    "no-statement-key": ({"Version": VERSION}, True),
+    "mixed-statement-list": ({"Statement": [None, 7, "x", [], {"Effect": "Deny"}]}, True),
+    "odd-action-and-resource": (
+        {"Statement": [{"Effect": "Allow", "Action": 5, "Resource": None}]},
+        True,
+    ),
+    "json-array-policy": ([_statement("*", "*")], False),
+    "json-array-string": ("[1, 2, 3]", False),
+    "json-number-string": ("42", False),
+    "json-null-string": ("null", False),
+    "json-string-string": ('"just text"', False),
+}
+
+
+class TestMalformedPolicies:
+    @staticmethod
+    def _wildcard_titles(findings, name: str) -> set[str]:
+        return {
+            f.title for f in findings if f.source_tool == "cloudg-iam" and f.resource_id == name
+        }
+
+    @pytest.mark.parametrize("shape", sorted(MALFORMED_POLICIES))
+    def test_bad_policy_never_stops_the_batch(self, shape):
+        policy, is_object = MALFORMED_POLICIES[shape]
+        linter = IAMLinter()
+        batch = [
+            _policy_asset("before", _statement("*", "*")),
+            _policy_asset("bad", policy),
+            _policy_asset("after", _statement("iam:PassRole", "*")),
+        ]
+
+        findings = linter.analyze_policies(batch)
+
+        assert self._wildcard_titles(findings, "policy-before") == {
+            "Wildcard Action (*) in IAM policy: before",
+            "Wildcard Resource (*) in IAM policy: before",
+        }
+        assert self._wildcard_titles(findings, "policy-after") == {
+            "Wildcard Resource (*) in IAM policy: after"
+        }
+        assert self._wildcard_titles(findings, "policy-bad") == set()
+        not_object = [f for f in linter.failures if "not an object" in str(f)]
+        assert len(not_object) == (0 if is_object else 1)
+        assert all(f.target == "bad" for f in linter.failures)
+
+    @pytest.mark.parametrize("shape", sorted(MALFORMED_POLICIES))
+    def test_bad_policy_without_parliament(self, shape, fresh_parliament):
+        fresh_parliament.setitem(sys.modules, "parliament", None)
+        policy, is_object = MALFORMED_POLICIES[shape]
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies(
+            [_policy_asset("bad", policy), _policy_asset("good", _statement("*", "*"))]
+        )
+
+        assert len(self._wildcard_titles(findings, "policy-good")) == 2
+        assert len(linter.failures) == (0 if is_object else 1)
+
+    def test_single_statement_dict_is_one_item_list(self):
+        policy = {
+            "Version": VERSION,
+            "Statement": {"Effect": "Allow", "Action": "*", "Resource": "*"},
+        }
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies([_policy_asset("single", policy)])
+
+        assert len(self._wildcard_titles(findings, "policy-single")) == 2
+        assert linter.failures == []
+
+    def test_deny_and_missing_effect_are_not_wildcards(self):
+        policy = {
+            "Statement": [
+                {"Effect": "Deny", "Action": "*", "Resource": "*"},
+                {"Action": "*", "Resource": "*"},
+                {"Effect": ["Allow"], "Action": "*", "Resource": "*"},
+            ]
+        }
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies([_policy_asset("deny", policy)])
+
+        assert self._wildcard_titles(findings, "policy-deny") == set()
+
+    @pytest.mark.parametrize(
+        "policy", [[_statement("*", "*")], "[1, 2, 3]", "42", "null", '"just text"']
+    )
+    def test_strict_mode_raises_on_non_object(self, policy):
+        linter = IAMLinter(strict=True)
+
+        with pytest.raises(ScannerExecutionError, match="not an object"):
+            linter.analyze_policies([_policy_asset("bad", policy)])
+
+    def test_strict_mode_raises_on_scalar_statement(self):
+        linter = IAMLinter(strict=True)
+        bad = _policy_asset("bad", {"Version": VERSION, "Statement": 42})
+
+        with pytest.raises(ScannerExecutionError) as info:
+            linter.analyze_policies([_policy_asset("good", _statement("s3:*", "*")), bad])
+
+        assert info.value.target == "bad"
+
+    def test_strict_mode_is_quiet_for_well_formed_policies(self):
+        linter = IAMLinter(strict=True)
+
+        findings = linter.analyze_policies([_policy_asset("good", _statement("*", "*"))])
+
+        assert len(findings) == 2
+        assert linter.failures == []
+
+
+class TestUnicodeActions:
+    def test_unicode_actions_with_sensitive_prefix(self):
+        policy = _statement("*", "*")
+        policy["Statement"][0]["Action"] = ["iam:PassR\u00f4le", "s3:G\u00e9t\U0001f642"]
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies([_policy_asset("uni", policy)])
+
+        assert self._titles(findings) == {"Wildcard Resource (*) in IAM policy: uni"}
+        assert "\\u00f4" in next(f.evidence for f in findings if f.source_tool == "cloudg-iam")
+        assert linter.failures == []
+
+    def test_fullwidth_asterisk_is_not_a_wildcard(self):
+        policy = _statement("\uff0a", "\uff0a")
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies([_policy_asset("lookalike", policy)])
+
+        assert self._titles(findings) == set()
+
+    def test_unicode_in_raw_policy_string_and_name(self):
+        raw = json.dumps(_statement("kms:D\u00e9crypt", "*"), ensure_ascii=False)
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies([_policy_asset("cl\u00e9-\u5bc6\u94a5", raw)])
+
+        assert self._titles(findings) == {
+            "Wildcard Resource (*) in IAM policy: cl\u00e9-\u5bc6\u94a5"
+        }
+
+    def test_unicode_only_action_is_not_sensitive(self):
+        policy = _statement("\u0438\u0430\u043c:PassRole", "*")
+        linter = IAMLinter()
+
+        findings = linter.analyze_policies([_policy_asset("cyrillic", policy)])
+
+        assert self._titles(findings) == set()
+
+    @staticmethod
+    def _titles(findings) -> set[str]:
+        return {f.title for f in findings if f.source_tool == "cloudg-iam"}
+
+
 class _BlockPkgResources:
     """Import finder that makes ``pkg_resources`` look uninstalled."""
 

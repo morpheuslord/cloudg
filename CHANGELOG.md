@@ -25,6 +25,7 @@ Added:
 Fixed:
 
 - Parliament, the IAM policy linter, failed to import with `No module named 'pkg_resources'` in fresh installs and in the published images, so its checks were skipped with a warning. cloudg now gives parliament the one `pkg_resources` call it makes while it imports, so it works without setuptools, whose releases that still ship `pkg_resources` have known advisories.
+- The IAM linter stopped at the first policy with an unexpected shape (a `Statement` that is a string or number, a list of strings, a numeric `Action`) and skipped every policy after it. Those statements are now skipped, a policy that is not a JSON object is recorded as a failure (raised under `--strict`), and the rest are still checked. Parliament findings whose detail is a list or object are kept instead of being dropped.
 
 Changed:
 
