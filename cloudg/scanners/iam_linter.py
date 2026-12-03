@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.resources
 import json
 import logging
+import sys
+from types import ModuleType
 
 from cloudg.exceptions import ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
@@ -33,8 +37,7 @@ class IAMLinter(ScannerErrorLog):
     def _check_availability(self) -> None:
         """Check which IAM analysis tools are available."""
         try:
-            import parliament  # noqa: F401
-
+            self._import_parliament()
             self._parliament_available = True
         except ImportError:
             logger.warning("parliament not installed. Install with: pip install parliament")
@@ -45,6 +48,48 @@ class IAMLinter(ScannerErrorLog):
             self._policy_sentry_available = True
         except ImportError:
             logger.debug("policy-sentry not installed. Install with: pip install policy-sentry")
+
+    @classmethod
+    def _import_parliament(cls) -> ModuleType:
+        """Import parliament, even on a machine without setuptools.
+
+        parliament 1.6.4 still does ``import pkg_resources`` when it loads,
+        only to find its two bundled data files. setuptools 82 removed
+        ``pkg_resources`` and the releases that still ship it carry CVEs, so
+        cloudg does not install setuptools at all. When that import is the
+        only thing missing, we lend parliament a tiny ``pkg_resources`` with
+        just ``resource_filename`` for the length of the import, then put
+        ``sys.modules`` back exactly as it was so no other library ever sees
+        the stand-in. A real ``pkg_resources`` is always used as is, and any
+        other import failure is raised to the caller unchanged.
+        """
+        try:
+            return importlib.import_module("parliament")
+        except ModuleNotFoundError as exc:
+            if exc.name != "pkg_resources":
+                raise
+
+        missing = object()
+        previous = sys.modules.get("pkg_resources", missing)
+        stand_in = ModuleType("pkg_resources")
+        stand_in.resource_filename = cls._resource_filename  # type: ignore[attr-defined]
+        sys.modules["pkg_resources"] = stand_in
+        try:
+            return importlib.import_module("parliament")
+        finally:
+            if previous is missing:
+                sys.modules.pop("pkg_resources", None)
+            else:
+                sys.modules["pkg_resources"] = previous
+
+    @staticmethod
+    def _resource_filename(package: str, name: str) -> str:
+        """Return the path of a data file shipped inside ``package``.
+
+        This is the one ``pkg_resources`` call parliament makes, done with the
+        standard library instead.
+        """
+        return str(importlib.resources.files(package) / name)
 
     def analyze_policies(self, assets: list[CloudAsset]) -> list[Finding]:
         """Analyse all IAM policy assets.
@@ -89,19 +134,23 @@ class IAMLinter(ScannerErrorLog):
         findings: list[Finding] = []
 
         try:
-            import parliament
-
+            parliament = self._import_parliament()
             analyzed = parliament.analyze_policy_string(policy_str)
 
             for finding in analyzed.findings:
                 severity = self._map_parliament_severity(finding.severity)
+                # parliament gives some details as lists or dicts (RESOURCE_STAR
+                # lists every action), but Finding.description must be text.
+                detail = getattr(finding, "detail", None) or str(finding)
+                if not isinstance(detail, str):
+                    detail = json.dumps(detail, default=str)
                 findings.append(
                     Finding(
                         resource_id=asset.id,
                         resource_arn=asset.arn,
                         severity=severity,
                         title=f"[Parliament] IAM policy issue: {finding.issue}",
-                        description=finding.detail if hasattr(finding, "detail") else str(finding),
+                        description=detail,
                         evidence=f"Policy: {asset.name}, Issue: {finding.issue}",
                         remediation=(
                             "Review and fix the IAM policy. Follow least-privilege "
