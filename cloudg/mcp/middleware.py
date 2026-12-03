@@ -388,14 +388,18 @@ class CachingMiddleware:
     """TTL + LRU result cache for read-only idempotent tools.
 
     Keys are ``(principal id, roles, tool, canonical arguments)`` so a result
-    transformed for one principal is never served to another. The cache is
+    transformed for one principal is never served to another. Resource reads
+    also key on their URI forms (as sent and with pseudonyms restored), so a
+    token that now restores to a different value never hits an old entry.
+    The cache is
     cleared whenever the layer reports a change and after any tool call that
     is not read-only. Completions (kind ``"completion"``) are never cached.
 
     A hit still runs ``policy.check_call`` first (normally done in the layer's
     terminal step, which a hit skips), so access rules, rate-limit tokens and
     the policy's own audit apply to cached answers exactly as to fresh ones;
-    a rejection propagates like it would on a miss.
+    a rejection propagates like it would on a miss. Resource hits are checked
+    on the same URI forms as a fresh read.
 
     Args:
         ttl: Seconds an entry stays fresh.
@@ -440,24 +444,45 @@ class CachingMiddleware:
         return info.kind == "resource" and self.cache_resources
 
     @staticmethod
-    def _key(info: "CallInfo") -> tuple[Any, ...]:
+    def _key(info: "CallInfo") -> tuple[Any, ...] | None:
+        """The cache key, or ``None`` when the call must not be cached (a
+        resource whose arguments the input pipeline refuses)."""
+        uris: Any = None
+        layer = getattr(info.context, "layer", None)
+        if info.kind == "resource" and layer is not None:
+            try:
+                uris = layer.resource_uris(info)[1]
+            except MCPLayerError:
+                return None  # the layer's own check reports it
         return (
             info.principal.id,
             tuple(sorted(info.principal.roles)),
             info.kind,
             info.name,
             _canonical(info.arguments or {}),
+            uris,
         )
 
+    @staticmethod
+    def _check_hit(info: "CallInfo") -> None:
+        """The access check a hit skips by not reaching the layer's terminal."""
+        layer = getattr(info.context, "layer", None)
+        if layer is None:
+            return
+        if info.kind == "resource":
+            layer.check_resource(info)
+        else:
+            layer.policy.check_call(info.spec, info.principal, info.arguments)
+
     async def __call__(self, info: "CallInfo", call_next: Next) -> Any:
-        if not self._cacheable(info):
+        key = self._key(info) if self._cacheable(info) else None
+        if key is None:
             result = await call_next(info)
             if info.kind == "tool" and not getattr(
                 getattr(info.spec, "annotations", None), "read_only", False
             ):
                 self.invalidate()
             return result
-        key = self._key(info)
         now = time.monotonic()
         with self._lock:
             hit = self._data.get(key)
@@ -469,9 +494,7 @@ class CachingMiddleware:
                     self._data.pop(key, None)
                 cached = None
         if cached is not None:
-            layer = getattr(info.context, "layer", None)
-            if layer is not None:
-                layer.policy.check_call(info.spec, info.principal, info.arguments)
+            self._check_hit(info)
             self.hits += 1
             if isinstance(cached, ToolResult):
                 cached.meta["cloudg/cache"] = "hit"

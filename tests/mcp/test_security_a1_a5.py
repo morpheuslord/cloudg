@@ -35,6 +35,7 @@ from cloudg.mcp.core import (
     ResourceTemplateSpec,
 )
 from cloudg.mcp.layer import CloudGMCPLayer
+from cloudg.mcp.middleware import CachingMiddleware
 from cloudg.mcp.policy import Policy, idents_with_uri
 
 ARN = "arn:aws:iam::123456789012:role/prod-admin"
@@ -90,7 +91,7 @@ def _registry(seen: list[Any]) -> Registry:
     @reg.resource_template("cloudg://assets/{+ref}", category="test")
     def asset(ctx: Any, ref: str) -> dict:
         seen.append(ref)
-        return {"error_ref": ref}
+        return {"ref": ref}
 
     @reg.resource_template("cloudg://crash/{ref}", category="test")
     def crash_template(ctx: Any, ref: str) -> dict:
@@ -103,6 +104,11 @@ def _registry(seen: list[Any]) -> Registry:
     @reg.resource("cloudg://static/curated", category="test")
     def curated_static(ctx: Any) -> dict:
         raise InvalidArgumentsError("Dataset 'x' is not loaded", data={"loaded": ["sample"]})
+
+    @reg.resource("cloudg://static/curated-free", category="test")
+    def free_static(ctx: Any) -> dict:
+        seen.append("static")
+        return {"ok": True}
 
     @reg.prompt(category="test", arguments=[PromptArgument("ref", required=True)])
     def crash_prompt(ctx: Any, ref: str) -> str:
@@ -465,3 +471,122 @@ def test_decide_with_several_forms_denies_if_any_form_is_denied():
         assert not p.decide(spec, uri=forms)[0]
         with pytest.raises(AccessDeniedError):
             p.check_call(spec, None, {"ref": "res-1"}, uri=forms)
+
+
+# ---------------------------------------------------------------------------
+# Cache hits run the same URI check as a fresh read
+# ---------------------------------------------------------------------------
+
+READER = Principal(id="alice", roles={"default"})
+
+
+def _cached(policy: Policy, seen: list[Any]) -> tuple[CloudGMCPLayer, CachingMiddleware]:
+    cache = CachingMiddleware(ttl=3600, cache_resources=True)
+    layer = CloudGMCPLayer(
+        policy=policy, workspace=object(), registry=_registry(seen), middleware=[cache]
+    )
+    return layer, cache
+
+
+async def _fill(layer: CloudGMCPLayer, cache: CachingMiddleware, uri: str) -> None:
+    """Read ``uri`` twice as READER: one miss that fills, then one hit.
+    Counters are reset first (the token lookup is a cacheable tool call)."""
+    cache.hits = cache.misses = 0
+    first = await layer.read_resource(uri, principal=READER)
+    again = await layer.read_resource(uri, principal=READER)
+    assert again[0].text == first[0].text and (cache.misses, cache.hits) == (1, 1)
+
+
+async def test_cache_hit_rechecks_a_real_name_deny_added_later():
+    seen: list[Any] = []
+    allowing = _strict()
+    layer, cache = _cached(allowing, seen)
+    uri = f"cloudg://assets/{await _token(layer, 'bastion-prod')}"
+    await _fill(layer, cache, uri)
+    # same vault, so the token still restores; only the rules change
+    layer.policy = allowing.derive(audit=True, deny_resources=["cloudg://assets/bastion*"])
+    with pytest.raises(AccessDeniedError):
+        await layer.read_resource(uri, principal=READER)
+    assert cache.hits == 1 and seen == ["bastion-prod"]  # nothing served from the cache
+    last = layer.policy.audit_log[-1]
+    assert last["decision"] == "denied" and last["kind"] == "resource_template"
+
+
+async def test_cache_hit_rechecks_a_token_form_deny():
+    seen: list[Any] = []
+    allowing = _strict()
+    layer, cache = _cached(allowing, seen)
+    uri = f"cloudg://assets/{await _token(layer, 'web-1')}"
+    await _fill(layer, cache, uri)
+    layer.policy = allowing.derive(deny_resources=["cloudg://assets/res-*"])
+    with pytest.raises(AccessDeniedError):
+        await layer.read_resource(uri, principal=READER)
+    assert cache.hits == 1
+
+
+async def test_cache_hit_with_hidden_denials():
+    seen: list[Any] = []
+    allowing = _strict(hide_denied=True)
+    layer, cache = _cached(allowing, seen)
+    uri = f"cloudg://assets/{await _token(layer, 'bastion-prod')}"
+    await _fill(layer, cache, uri)
+    layer.policy = allowing.derive(deny_resources=["cloudg://assets/bastion*"])
+    # the token form passes the visibility check, the hit check then refuses
+    with pytest.raises(AccessDeniedError):
+        await layer.read_resource(uri, principal=READER)
+    layer.policy = allowing.derive(deny_resources=["cloudg://assets/res-*"])
+    with pytest.raises(NotFoundError):  # hidden before the cache is consulted
+        await layer.read_resource(uri, principal=READER)
+    assert cache.hits == 1
+
+
+async def test_principal_denied_by_real_name_never_gets_anothers_entry():
+    seen: list[Any] = []
+    rule = {
+        "name": "no-bastions-for-mallory",
+        "match": {"principals": ["mallory"]},
+        "deny_resources": ["cloudg://assets/bastion*"],
+    }
+    layer, cache = _cached(_strict(audit=True, rules=[rule]), seen)
+    uri = f"cloudg://assets/{await _token(layer, 'bastion-prod')}"
+    await _fill(layer, cache, uri)
+    with pytest.raises(AccessDeniedError, match="no-bastions-for-mallory"):
+        await layer.read_resource(uri, principal=CALLER)
+    assert cache.hits == 1 and seen == ["bastion-prod"]
+    assert layer.policy.audit_log[-1]["decision"] == "denied"
+
+
+async def test_allowed_principals_still_get_hits():
+    seen: list[Any] = []
+    layer, cache = _cached(_strict(deny_resources=["cloudg://assets/bastion*"]), seen)
+    uri = f"cloudg://assets/{await _token(layer, 'web-1')}"
+    await _fill(layer, cache, uri)
+    for _ in range(3):
+        await layer.read_resource(uri, principal=READER)
+    await layer.read_resource("cloudg://static/curated-free", principal=READER)
+    assert cache.hits == 4 and seen == ["web-1", "static"]
+
+
+async def test_token_restoring_to_a_new_value_misses_the_old_entry():
+    seen: list[Any] = []
+    allowing = _strict()
+    layer, cache = _cached(allowing, seen)
+    token = await _token(layer, "web-1")
+    uri = f"cloudg://assets/{token}"
+    await _fill(layer, cache, uri)
+    allowing.vault.clear()  # the token no longer restores to web-1
+    await layer.read_resource(uri, principal=READER)
+    assert cache.hits == 1 and cache.misses == 2 and seen == ["web-1", token]
+
+
+async def test_refused_input_is_not_cached_and_denial_still_wins():
+    seen: list[Any] = []
+    uri = "cloudg://assets/postgres://u:hunter22@db/x"
+    layer, cache = _cached(_strict(audit=True), seen)
+    for _ in range(2):
+        with pytest.raises(InvalidArgumentsError, match="secrets"):
+            await layer.read_resource(uri, principal=READER)
+    assert cache.stats()["size"] == 0 and seen == []
+    layer.policy = layer.policy.derive(deny_resources=["cloudg://assets/*"])
+    with pytest.raises(AccessDeniedError):
+        await layer.read_resource(uri, principal=READER)

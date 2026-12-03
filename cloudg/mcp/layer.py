@@ -106,7 +106,7 @@ def _policy_call(
     fn: Callable[..., Any], *args: Any, uri: str | tuple[str, ...] | None = None
 ) -> Any:
     """Call a policy method, passing the concrete resource ``uri`` (or its
-    forms, see :meth:`CloudGMCPLayer._resource_terminal`) when the policy
+    forms, see :meth:`CloudGMCPLayer.resource_uris`) when the policy
     accepts it (older policies only match the spec's own URI)."""
     if uri is not None:
         key = getattr(fn, "__func__", fn)
@@ -504,24 +504,40 @@ class CloudGMCPLayer:
         except MCPLayerError as exc:
             raise transform_error(self._scope(info), exc) from None
 
-    async def _resource_terminal(self, info: CallInfo) -> list[Any]:
-        """Check access on the URI as sent and on the URI with pseudonyms
-        restored, so a deny rule on real names (``cloudg://assets/bastion*``)
-        also stops a request that names the asset by its token."""
-        spec, check = info.spec, self.policy.check_call
+    def resource_uris(self, info: CallInfo) -> tuple[dict[str, Any], str | tuple[str, ...]]:
+        """``(restored template values, URI forms)`` for a resource read.
+
+        The forms are the URI as sent and, when pseudonyms were restored, the
+        URI rebuilt from the real values. The access check matches both, and
+        :class:`~cloudg.mcp.middleware.CachingMiddleware` keys on them.
+        """
         canonical = info.context.meta.get(URI_META_KEY, info.name)
+        values = self._untransform(info, info.arguments)
+        spec = info.spec
+        real = spec.canonical(values) if isinstance(spec, ResourceTemplateSpec) else canonical
+        return values, (canonical if real == canonical else (canonical, real))
+
+    def check_resource(self, info: CallInfo) -> dict[str, Any]:
+        """Run the access check for a resource read on every URI form, so a
+        deny rule on real names (``cloudg://assets/bastion*``) also stops a
+        request that names the asset by its token. Returns the restored
+        template values. A cache hit runs the same check."""
+        spec, check = info.spec, self.policy.check_call
         try:
-            values = self._untransform(info, info.arguments)
+            values, uri = self.resource_uris(info)
         except MCPLayerError as exc:
             # a denial still wins over a refused input, and is audited as one
-            _policy_call(check, spec, info.principal, info.arguments, uri=canonical)
+            sent = info.context.meta.get(URI_META_KEY, info.name)
+            _policy_call(check, spec, info.principal, info.arguments, uri=sent)
             self._record("record_rejection", spec, info.principal, info.arguments, exc)
             raise
-        real = spec.canonical(values) if isinstance(spec, ResourceTemplateSpec) else canonical
-        uri = canonical if real == canonical else (canonical, real)
         _policy_call(check, spec, info.principal, info.arguments, uri=uri)
+        return values
+
+    async def _resource_terminal(self, info: CallInfo) -> list[Any]:
+        values = self.check_resource(info)
         raw = await self._invoke_guarded(info, values)
-        return shape_resource(self._scope(info), raw, info.name, spec.mime_type)
+        return shape_resource(self._scope(info), raw, info.name, info.spec.mime_type)
 
     # ------------------------------------------------------------------
     # Prompts
