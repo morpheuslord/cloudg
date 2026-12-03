@@ -352,8 +352,15 @@ def on_page_context(context, page, config, nav, **kwargs):
 # source links on API objects
 # ---------------------------------------------------------------------------
 
+# An mkdocstrings heading: opening tag with a dotted cloudg id, body, closing
+# tag. Every quantifier is possessive or atomic so nothing backtracks, and the
+# body stops at the next heading tag, so a heading with no closing tag gives
+# up there instead of rescanning the rest of the page. On a big page with
+# many broken headings that keeps the substitution linear.
 _DOC_HEADING = re.compile(
-    r'(<h(\d) id="(cloudg(?:\.[A-Za-z_]\w*)+)" class="doc doc-heading">)(.*?)(</h\2>)', re.S
+    r'(<h([1-6]) id="(cloudg(?>\.[A-Za-z_]\w*+)++)" class="doc doc-heading">)'
+    r"([^<]*+(?:<(?!/?h[1-6])[^<]*+)*+)"
+    r"(</h\2>)"
 )
 _SOURCE_CACHE: dict[str, str] = {}
 
