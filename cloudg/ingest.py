@@ -19,10 +19,14 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from cloudg.exceptions import ConfigurationError
 from cloudg.normaliser import FindingList
 from cloudg.schema.models import Finding
+
+if TYPE_CHECKING:
+    from cloudg.scanners.walk import ReportWalk
 
 logger = logging.getLogger(__name__)
 
@@ -30,12 +34,16 @@ logger = logging.getLogger(__name__)
 SUPPORTED_TOOLS = ("prowler", "scoutsuite", "checkov", "trivy")
 
 
-def parse_report(tool: str, path: str | Path) -> list[Finding]:
+def parse_report(tool: str, path: str | Path, *, walk: ReportWalk | None = None) -> list[Finding]:
     """Parse one existing scanner report (file or directory) into findings.
 
     Args:
         tool: One of ``prowler``, ``scoutsuite``, ``checkov``, ``trivy``.
         path: The tool's native output: a report file or output directory.
+        walk: How a directory is searched for report files. The default,
+            :meth:`ReportWalk.for_cli <cloudg.scanners.walk.ReportWalk.for_cli>`,
+            skips symlinks and has generous limits; the MCP server passes
+            the tighter :meth:`~cloudg.scanners.walk.ReportWalk.for_mcp`.
 
     Returns:
         List of normalised Finding objects (empty when nothing parses).
@@ -46,7 +54,9 @@ def parse_report(tool: str, path: str | Path) -> list[Finding]:
         the compliance controls those checks map to get PASS results.
 
     Raises:
-        ValueError: For an unsupported tool name.
+        ValueError: For an unsupported tool name, or a
+            :class:`~cloudg.exceptions.ReportLimitError` when a ``walk``
+            made with ``raise_on_limit`` hits one of its limits.
         FileNotFoundError: When the path does not exist.
     """
     tool = tool.strip().lower()
@@ -57,19 +67,19 @@ def parse_report(tool: str, path: str | Path) -> list[Finding]:
     if tool == "prowler":
         from cloudg.scanners.prowler import ProwlerScanner
 
-        return ProwlerScanner.parse_report(str(p))
+        return ProwlerScanner.parse_report(str(p), walk=walk)
     if tool == "scoutsuite":
         from cloudg.scanners.scoutsuite import ScoutSuiteScanner
 
-        return ScoutSuiteScanner.parse_report(str(p))
+        return ScoutSuiteScanner.parse_report(str(p), walk=walk)
     if tool == "checkov":
         from cloudg.scanners.checkov import CheckovScanner
 
-        return CheckovScanner.parse_report(str(p))
+        return CheckovScanner.parse_report(str(p), walk=walk)
     if tool == "trivy":
         from cloudg.scanners.trivy import TrivyScanner
 
-        return TrivyScanner.parse_report(str(p))
+        return TrivyScanner.parse_report(str(p), walk=walk)
 
     raise ConfigurationError(f"Unsupported tool '{tool}'. Supported: {', '.join(SUPPORTED_TOOLS)}")
 

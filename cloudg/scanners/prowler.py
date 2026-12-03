@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import glob
 import json
 import logging
 import shutil
 import subprocess  # nosec B404 - runs the wrapped scanner CLIs with argv lists, never a shell
 import tempfile
+from pathlib import Path
 from typing import Any
 
 from cloudg.normaliser import FindingList, prowler_check_id
@@ -19,6 +19,7 @@ from cloudg.scanners.prowler_ocsf import (
 )
 from cloudg.exceptions import ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
 logger = logging.getLogger(__name__)
@@ -279,32 +280,31 @@ class ProwlerScanner(ScannerErrorLog):
     passed_checks: frozenset[str] = frozenset()
 
     @classmethod
-    def parse_report(cls, path: str, *, strict: bool = False) -> list[Finding]:
+    def parse_report(
+        cls, path: str, *, strict: bool = False, walk: ReportWalk | None = None
+    ) -> list[Finding]:
         """Parse existing Prowler output without running Prowler.
 
         Accepts a single ASFF (``-M json-asff``) or OCSF (``-M json-ocsf``,
         Prowler 4 and later) JSON / JSONL file, or a directory that is
-        searched recursively for ``*.json`` files (Prowler's ``-o`` output
-        directory works as-is). Returns a :class:`~cloudg.normaliser.FindingList`
-        of the failing checks whose ``passed_checks`` names the checks that
-        passed. With ``strict=True`` an unreadable or malformed file raises
+        searched for ``*.json`` files with ``walk`` (see
+        :class:`~cloudg.scanners.walk.ReportWalk`; symlinks are skipped).
+        Prowler's ``-o`` output directory works as-is. Returns a
+        :class:`~cloudg.normaliser.FindingList` of the failing checks whose
+        ``passed_checks`` names the checks that passed. With ``strict=True`` an unreadable or malformed file raises
         :class:`~cloudg.exceptions.ReportParseError` instead of being skipped.
         """
-        import os
-
-        scanner = cls._report_reader(strict)
-        if os.path.isdir(path):
-            files = glob.glob(f"{path}/**/*.json", recursive=True)
-        else:
-            files = [path]
-        return scanner._parse_files(files)
+        files = cls._report_files(path, "*.json", strict=strict, walk=walk)
+        return cls._report_reader(strict)._parse_files(files)
 
     def _parse_output(self) -> list[Finding]:
         """Parse Prowler ASFF / OCSF JSON output files."""
-        output_files = glob.glob(f"{self._output_dir}/**/*.json", recursive=True)
+        output_files = ReportWalk.for_cli().collect(
+            Path(self._output_dir), "*.json", scanner=self.scanner_name
+        )
         return self._parse_files(output_files)
 
-    def _parse_files(self, output_files: list[str]) -> list[Finding]:
+    def _parse_files(self, output_files: list[Path]) -> list[Finding]:
         """Parse a list of Prowler ASFF or OCSF JSON/JSONL files.
 
         Each record is read as OCSF when it has OCSF keys, else as ASFF.
@@ -331,7 +331,7 @@ class ProwlerScanner(ScannerErrorLog):
                         if finding:
                             findings.append(finding)
 
-            except (json.JSONDecodeError, OSError) as exc:
+            except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
                 logger.warning("Failed to parse Prowler output %s: %s", file_path, exc)
                 self._bad_output(f"could not parse: {exc}", path=str(file_path))
 

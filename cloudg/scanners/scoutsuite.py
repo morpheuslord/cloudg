@@ -11,8 +11,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from cloudg.exceptions import ReportParseError, ScannerExecutionError
+from cloudg.exceptions import ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
 logger = logging.getLogger(__name__)
@@ -162,31 +163,28 @@ class ScoutSuiteScanner(ScannerErrorLog):
         return self._parse_output()
 
     @classmethod
-    def parse_report(cls, path: str, *, strict: bool = False) -> list[Finding]:
+    def parse_report(
+        cls, path: str, *, strict: bool = False, walk: ReportWalk | None = None
+    ) -> list[Finding]:
         """Parse existing ScoutSuite results without running ScoutSuite.
 
         Accepts the ``scoutsuite_results_*.js`` file itself or a report
-        directory that is searched recursively for it (ScoutSuite's
-        ``--report-dir`` output directory works as-is). With ``strict=True``
-        an unreadable or malformed file raises
+        directory that is searched for it with ``walk`` (see
+        :class:`~cloudg.scanners.walk.ReportWalk`; symlinks are skipped).
+        ScoutSuite's ``--report-dir`` output directory works as-is. With
+        ``strict=True`` an unreadable or malformed file raises
         :class:`~cloudg.exceptions.ReportParseError` instead of being skipped.
         """
-        p = Path(path)
-        if p.is_dir():
-            files = list(p.rglob("scoutsuite_results*.js"))
-            if not files:
-                if strict:
-                    raise ReportParseError("scoutsuite", "no results file found", path=str(path))
-                logger.warning("No ScoutSuite results found in %s", path)
-        else:
-            files = [p]
+        files = cls._report_files(path, "scoutsuite_results*.js", strict=strict, walk=walk)
         return cls._report_reader(strict)._parse_files(files)
 
     def _parse_output(self) -> list[Finding]:
         """Parse ScoutSuite results JS file."""
         report_dir = Path(self._report_dir)
         # ScoutSuite outputs: scoutsuite-results/scoutsuite_results*.js
-        results_files = list(report_dir.rglob("scoutsuite_results*.js"))
+        results_files = ReportWalk.for_cli().collect(
+            report_dir, "scoutsuite_results*.js", scanner=self.scanner_name
+        )
 
         if not results_files:
             logger.warning("No ScoutSuite results found in %s", self._report_dir)
@@ -214,7 +212,7 @@ class ScoutSuiteScanner(ScannerErrorLog):
                 data = json.loads(match.group(1))
                 findings.extend(self._extract_findings(data))
 
-            except (json.JSONDecodeError, OSError) as exc:
+            except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
                 logger.warning("Failed to parse ScoutSuite results: %s", exc)
                 self._bad_output(f"could not parse: {exc}", path=str(results_file))
 

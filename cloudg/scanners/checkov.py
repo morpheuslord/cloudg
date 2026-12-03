@@ -10,6 +10,7 @@ from typing import Any
 
 from cloudg.exceptions import ReportParseError, ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
 logger = logging.getLogger(__name__)
@@ -108,34 +109,28 @@ class CheckovScanner(ScannerErrorLog):
         return self._parse_output(result.stdout)
 
     @classmethod
-    def parse_report(cls, path: str, *, strict: bool = False) -> list[Finding]:
+    def parse_report(
+        cls, path: str, *, strict: bool = False, walk: ReportWalk | None = None
+    ) -> list[Finding]:
         """Parse existing Checkov JSON output without running Checkov.
 
         Accepts the JSON report file (``checkov --output json``, saved to a
         file, or ``--output-file-path``'s ``results_json.json``) or a
-        directory containing it. With ``strict=True`` an unreadable or
-        malformed file raises :class:`~cloudg.exceptions.ReportParseError`
-        instead of being skipped with a warning.
+        directory containing it, searched with ``walk`` (see
+        :class:`~cloudg.scanners.walk.ReportWalk`; symlinks are skipped).
+        With ``strict=True`` an unreadable or malformed file raises
+        :class:`~cloudg.exceptions.ReportParseError` instead of being
+        skipped with a warning.
         """
-        from pathlib import Path
-
-        p = Path(path)
-        if p.is_dir():
-            candidates = list(p.rglob("results_json.json")) or list(p.rglob("*.json"))
-            if not candidates:
-                if strict:
-                    raise ReportParseError("checkov", "no JSON results found", path=str(path))
-                logger.warning("No Checkov JSON results found in %s", path)
-                return []
-        else:
-            candidates = [p]
-
+        candidates = cls._report_files(
+            path, "results_json.json", "*.json", strict=strict, walk=walk
+        )
         scanner = cls._report_reader(strict)
         findings: list[Finding] = []
         for file_path in candidates:
             try:
                 text = file_path.read_text()
-            except OSError as exc:
+            except (OSError, UnicodeDecodeError) as exc:
                 if strict:
                     raise ReportParseError(
                         "checkov", f"could not read: {exc}", path=str(file_path)

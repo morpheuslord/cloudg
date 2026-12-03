@@ -15,6 +15,7 @@ from cloudg.mcp.state.base import NAME_RE, NoDatasetError
 from cloudg.mcp.state.dataset import Dataset
 from cloudg.mcp.state.diff import diff_datasets
 from cloudg.mcp.state.loading import load_dataset_file
+from cloudg.scanners.walk import ReportWalk
 
 logger = logging.getLogger("cloudg.mcp")
 
@@ -283,12 +284,24 @@ class Workspace:
         replace: bool = False,
     ) -> Dataset:
         """Load a file / directory (path-checked) as a dataset. An explicit
-        ``name`` that is already taken is refused unless ``replace``."""
+        ``name`` that is already taken is refused unless ``replace``.
+
+        A scanner directory is searched with the MCP walk
+        (:meth:`ReportWalk.for_mcp <cloudg.scanners.walk.ReportWalk.for_mcp>`):
+        symlinks are skipped, every file found is checked against the
+        allowed roots again, and a tree past the depth, entry or file
+        limit is refused."""
         p = self.check_path(path)
         if name:
             self.check_name(name, replace=replace)
         base = name or (p.parent.name if p.name == "inventory-map.json" else p.stem) or "dataset"
-        ds = load_dataset_file(p, name or self.unique_name(base), kind=kind, normalise=normalise)
+        ds = load_dataset_file(
+            p,
+            name or self.unique_name(base),
+            kind=kind,
+            normalise=normalise,
+            walk=ReportWalk.for_mcp(self._inside_roots),
+        )
         return self.add(ds, activate=activate, replace=replace)
 
     def add_inventory(self, result: Any, name: str | None = None, **kw: Any) -> Dataset:

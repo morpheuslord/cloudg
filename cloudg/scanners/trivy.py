@@ -10,6 +10,7 @@ from typing import Any
 
 from cloudg.exceptions import ReportParseError, ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
 logger = logging.getLogger(__name__)
@@ -180,35 +181,27 @@ class TrivyScanner(ScannerErrorLog):
         return all_findings
 
     @classmethod
-    def parse_report(cls, path: str, *, strict: bool = False) -> list[Finding]:
+    def parse_report(
+        cls, path: str, *, strict: bool = False, walk: ReportWalk | None = None
+    ) -> list[Finding]:
         """Parse existing Trivy JSON output without running Trivy.
 
         Accepts a ``trivy image|fs --format json`` report file or a
-        directory of them. Image scans and filesystem/repository scans are
-        told apart by the report's ``ArtifactType`` field. With
-        ``strict=True`` an unreadable or malformed file raises
-        :class:`~cloudg.exceptions.ReportParseError` instead of being skipped.
+        directory of them, searched with ``walk`` (see
+        :class:`~cloudg.scanners.walk.ReportWalk`; symlinks are skipped).
+        Image scans and filesystem/repository scans are told apart by the
+        report's ``ArtifactType`` field. With ``strict=True`` an unreadable
+        or malformed file raises :class:`~cloudg.exceptions.ReportParseError`
+        instead of being skipped.
         """
-        from pathlib import Path
-
-        p = Path(path)
-        if p.is_dir():
-            candidates = sorted(p.rglob("*.json"))
-            if not candidates:
-                if strict:
-                    raise ReportParseError("trivy", "no JSON results found", path=str(path))
-                logger.warning("No Trivy JSON results found in %s", path)
-                return []
-        else:
-            candidates = [p]
-
+        candidates = cls._report_files(path, "*.json", strict=strict, walk=walk)
         scanner = cls._report_reader(strict)
         findings: list[Finding] = []
         for file_path in candidates:
             try:
                 content = file_path.read_text()
                 data = json.loads(content)
-            except (OSError, json.JSONDecodeError) as exc:
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 if strict:
                     raise ReportParseError(
                         "trivy", f"could not read: {exc}", path=str(file_path)

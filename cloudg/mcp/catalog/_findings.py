@@ -224,6 +224,7 @@ def parse_reports(ws: Any, reports: dict[str, list[str]]) -> tuple[list, list, l
     can give their compliance controls PASS results."""
     from cloudg.ingest import parse_report
     from cloudg.normaliser import FindingList
+    from cloudg.scanners.walk import ReportWalk
 
     check_report_tools(reports)
     per_path: list[dict[str, Any]] = []
@@ -233,7 +234,8 @@ def parse_reports(ws: Any, reports: dict[str, list[str]]) -> tuple[list, list, l
         for p in paths:
             safe = ws.check_path(p, must_exist=False)
             try:
-                fs = parse_report(tool, safe)
+                # MCP limits, and every file re-checked against the allowed roots
+                fs = parse_report(tool, safe, walk=ReportWalk.for_mcp(ws._inside_roots))
             except (ValueError, FileNotFoundError, InvalidArgumentsError) as exc:
                 msg = exc.message if isinstance(exc, InvalidArgumentsError) else str(exc)
                 errors.append({"tool": tool, "path": p, "error": msg})
