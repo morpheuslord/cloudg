@@ -14,8 +14,8 @@
   admin groups, OIDC issuer, trusted access, cluster extensions and Flux
   configurations (``READS_FROM`` Git).
 
-The other operations areas live in their own modules, imported at the end
-of this one so they register too: Automation and Arc (``ops_automation``),
+The other operations areas live in their own modules, which the package
+imports right after this one: Automation and Arc (``ops_automation``),
 backup and disaster recovery (``ops_backup``), identity depth, compute and
 Deployment Environments (``ops_platform``).
 """
@@ -452,13 +452,3 @@ def _x_activity_log(d: _Draft, b: "AzureAssetBuilder") -> None:
                 description="activity log export",
             )
         )
-
-
-__all__: list[str] = []
-
-# Split-out service areas register their extractors on import.
-from cloudg.inventory.azure_graph import (  # noqa: E402,F401
-    ops_automation,
-    ops_backup,
-    ops_platform,
-)

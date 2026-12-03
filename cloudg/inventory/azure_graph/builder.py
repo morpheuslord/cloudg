@@ -521,7 +521,7 @@ class AzureAssetBuilder:
 
     def build(self) -> list[CloudAsset]:
         """Finalize: build hooks, role assignments, deferred relations, then CloudAssets."""
-        from cloudg.inventory.azure_graph.governance import role_definition_assets
+        from cloudg.inventory.azure_graph.governance_roles import role_definition_assets
         from cloudg.inventory.azure_graph.security import defender_coverage
 
         for fn in list(self._finalizers):

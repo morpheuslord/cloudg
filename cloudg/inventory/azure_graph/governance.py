@@ -19,7 +19,7 @@
 
 RBAC role definitions and PIM (``governance_roles``) and IaC deployments
 and managed applications (``governance_deployments``) live in their own
-modules, imported at the end of this one so they register too.
+modules, which the package imports right after this one.
 """
 
 from __future__ import annotations
@@ -462,12 +462,4 @@ def _x_disk_sharing(d: _Draft, b: "AzureAssetBuilder") -> None:
 __all__ = [
     "add_policy_states",
     "extension_owner",
-    "role_definition_assets",
 ]
-
-# Split-out service areas register their extractors on import; role
-# definitions are re-exported because the builder imports them from here.
-from cloudg.inventory.azure_graph.governance_roles import (  # noqa: E402
-    role_definition_assets,
-)
-from cloudg.inventory.azure_graph import governance_deployments  # noqa: E402,F401

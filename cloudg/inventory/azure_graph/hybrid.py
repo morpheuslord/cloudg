@@ -11,7 +11,7 @@
 
 DNS and Traffic Manager (``hybrid_dns``) and WAF, Front Door, Application
 Gateway listeners and Private Link visibility (``hybrid_edge``) live in
-their own modules, imported at the end of this one so they register too.
+their own modules, which the package imports right after this one.
 """
 
 from __future__ import annotations
@@ -406,14 +406,3 @@ def _attach_admin_rules(b: "AzureAssetBuilder") -> None:
         if d is not None:
             d.md["rules"] = rules[:200]
             d.md["denies"] = any(_lower(r.get("access")) == "deny" for r in rules)
-
-
-__all__ = ["DNS_RECORD_ARM_TYPES"]
-
-# Split-out service areas register their extractors on import; the DNS
-# record types are re-exported so existing imports keep working.
-from cloudg.inventory.azure_graph.hybrid_dns import (  # noqa: E402,F401
-    DNS_RECORD_ARM_TYPES,
-    DNS_RECORD_TYPES,
-)
-from cloudg.inventory.azure_graph import hybrid_edge  # noqa: E402,F401

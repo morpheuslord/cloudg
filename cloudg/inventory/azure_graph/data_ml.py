@@ -9,8 +9,8 @@
   data connections (``READS_FROM``) and principal assignments, HDInsight.
 
 Databases and storage (``data_ml_stores``) and AI and ML (``data_ml_ai``)
-live in their own modules, imported at the end of this one so they
-register too.
+live in their own modules, which the package imports right after this
+one.
 """
 
 from __future__ import annotations
@@ -418,6 +418,3 @@ def _x_hdinsight(d: _Draft, b: "AzureAssetBuilder") -> None:
 
 
 __all__ = ["endpoint_refs"]
-
-# Split-out service areas register their extractors on import.
-from cloudg.inventory.azure_graph import data_ml_stores, data_ml_ai  # noqa: E402,F401
