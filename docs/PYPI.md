@@ -49,7 +49,7 @@ pip install "cloudg[all]"     # every provider SDK and the MCP SDK
 | `cloudg[mcp]` | The official MCP SDK (`mcp>=1.30,<3`), for the SDK adapters and HTTP transports |
 | `cloudg[all]` | Everything above |
 
-Python 3.11 or newer. The scanners are separate programs, not Python dependencies: install whichever of Prowler, ScoutSuite, Checkov and Trivy you want, and cloudg skips the rest with a warning. The Docker image `ghcr.io/morpheuslord/cloudg` bundles Prowler, Checkov and Trivy, so one command runs the whole pipeline with your local AWS profile:
+Python 3.11.5 or newer. The scanners are separate programs, not Python dependencies: install whichever of Prowler, ScoutSuite, Checkov and Trivy you want, and cloudg skips the rest with a warning. The Docker image `ghcr.io/morpheuslord/cloudg` bundles Prowler, Checkov and Trivy, so one command runs the whole pipeline with your local AWS profile:
 
 ```bash
 mkdir -p reports

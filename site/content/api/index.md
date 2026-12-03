@@ -6,7 +6,7 @@ description: cloudg is a library first. The CLI is a thin layer over CloudGEngin
 cloudg is a library first. The CLI is a thin layer over `CloudGEngine`, so anything a command does you can do from Python, one phase at a time if you like.
 { .lede }
 
-**Package** `cloudg` &middot; **Python** 3.11 or newer &middot; **Install** `pip install cloudg`
+**Package** `cloudg` &middot; **Python** 3.11.5 or newer &middot; **Install** `pip install cloudg`
 { .page-meta }
 
 ## Start here

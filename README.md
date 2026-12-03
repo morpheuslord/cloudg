@@ -430,7 +430,7 @@ ruff check cloudg/ tests/
 uv build           # wheel + sdist for PyPI
 ```
 
-Python 3.11 or newer. The moto/aiobotocore incompatibility around async response bodies is handled in `tests/conftest.py`, so the suite runs against current versions of both.
+Python 3.11.5 or newer. The moto/aiobotocore incompatibility around async response bodies is handled in `tests/conftest.py`, so the suite runs against current versions of both.
 
 ---
 

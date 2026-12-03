@@ -6,7 +6,7 @@ description: Scan one AWS region and open the report. Then, if you have no crede
 Scan one AWS region and open the report. Then, if you have no credentials to hand, get the same report from scanner files you already have, or map an account without any scanners.
 { .lede }
 
-**Time** about 10 minutes, plus scanner run time &middot; **Needs** Python 3.11+, read-only AWS credentials
+**Time** about 10 minutes, plus scanner run time &middot; **Needs** Python 3.11.5+, read-only AWS credentials
 { .page-meta }
 
 This page takes the shortest path to each of cloudg's three entry points. It sticks to AWS and one region so the first run is quick; every command takes `-p azure`, `-p gcp` or `-p all` the same way.

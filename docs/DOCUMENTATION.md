@@ -60,7 +60,7 @@ The cloud SDKs are optional extras, pulled in only when you collect from that pr
 
 The external scanners are separate executables, not Python dependencies: [Prowler](https://github.com/prowler-cloud/prowler) (`pip install prowler`), [ScoutSuite](https://github.com/nccgroup/ScoutSuite) (`pip install scoutsuite`), [Checkov](https://github.com/bridgecrewio/checkov) (`pip install checkov`) and [Trivy](https://trivy.dev/) (binary install). Install whichever subset you want. cloudg checks `PATH` at run time and skips anything missing with a warning; the rest of the pipeline is unaffected. `install.sh` (Linux/macOS) and `install.bat` (Windows) set up all of them plus the cloud CLIs. The Docker image bundles Prowler, Checkov and Trivy, but not ScoutSuite (see [Docker](#docker)).
 
-Requires Python 3.11 or newer.
+Requires Python 3.11.5 or newer.
 
 ## The pipeline
 

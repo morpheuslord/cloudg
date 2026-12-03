@@ -5,7 +5,7 @@ collectors and scanner integrations are all welcome.
 
 ## Setting up
 
-The project uses uv. Python 3.11 or newer is required.
+The project uses uv. Python 3.11.5 or newer is required.
 
 ```bash
 git clone https://github.com/morpheuslord/cloudg.git

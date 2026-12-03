@@ -6,14 +6,14 @@ description: cloudg is a Python package with optional extras per cloud provider.
 cloudg is a Python package with optional extras per cloud provider. The security scanners it drives are separate programs that you install next to it, or get prebuilt in the Docker image.
 { .lede }
 
-**Python** 3.11 or newer &middot; **Package** `cloudg` on PyPI &middot; **Image** `ghcr.io/morpheuslord/cloudg`
+**Python** 3.11.5 or newer &middot; **Package** `cloudg` on PyPI &middot; **Image** `ghcr.io/morpheuslord/cloudg`
 { .page-meta }
 
 There are two things to install, and it helps to keep them apart. The first is cloudg itself: the CLI, the graph engine, the normaliser, the report renderers and, through extras, the cloud SDKs. The second is the set of scanners (Prowler, ScoutSuite, Checkov, Trivy) that `cloudg run` and `cloudg scan` call as subprocesses. cloudg works with any subset of them, including none.
 
 ## Requirements
 
-cloudg needs Python 3.11 or newer (`requires-python = ">=3.11"`). The Docker image is built on `python:3.12-slim`. Nothing else is required for the core package: no database, no daemon, no Node.js.
+cloudg needs Python 3.11.5 or newer (`requires-python = ">=3.11.5"`). The Docker image is built on `python:3.12-slim`. Nothing else is required for the core package: no database, no daemon, no Node.js.
 
 Credentials are not needed to install, and not needed at all for `cloudg ingest`, `cloudg report`, `cloudg deps` or the MCP server reading saved files. Only the commands that talk to a cloud (`run`, `collect`, `scan`, `map`) need them.
 

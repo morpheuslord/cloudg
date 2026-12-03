@@ -24,10 +24,11 @@ Added:
 
 Fixed:
 
-- Parliament, the IAM policy linter, failed to import with `No module named 'pkg_resources'` in fresh installs and in the published images, so its checks were skipped with a warning. cloudg now requires `setuptools<81`, the last series that ships `pkg_resources`.
+- Parliament, the IAM policy linter, failed to import with `No module named 'pkg_resources'` in fresh installs and in the published images, so its checks were skipped with a warning. cloudg now gives parliament the one `pkg_resources` call it makes while it imports, so it works without setuptools, whose releases that still ship `pkg_resources` have known advisories.
 
 Changed:
 
+- cloudg needs Python 3.11.5 or newer (was 3.11). The `full` extra now requires soupsieve 4.0 or newer, which drops versions with known advisories, and soupsieve 4 does not install on older 3.11 releases.
 - `--format all`, the default of `cloudg report` and `cloudg ingest`, now also writes `findings.csv`. `report.formats` does not list `csv` by default, so `cloudg run` writes the same files as before.
 - The README, the PyPI page and the installation guide start from the published packages, `pipx install "cloudg[all]"` and `ghcr.io/morpheuslord/cloudg`, with the source checkout moved to a contributing section. The README shows PyPI, CI, OpenSSF Scorecard and OpenSSF Best Practices badges.
 - SECURITY.md lists 0.8.x as supported and sets response times: an acknowledgement within 3 business days, an assessment within 7, and a fix within 30 days for high and critical reports or 90 days for the rest. Fixes are published as GitHub security advisories, with a CVE through GitHub's CNA when the issue has real impact.

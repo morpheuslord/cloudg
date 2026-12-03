@@ -7,7 +7,7 @@ description = "cloudg (cloud graphing) - multi-cloud infrastructure mapping, kno
 readme = "docs/PYPI.md"
 license = { text = "MIT" }
 authors = [{ name = "morpheuslord", email = "chiranjeevi.naidu@proton.me" }]
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 keywords = ["cloud", "security", "aws", "azure", "gcp", "graph", "ontology", "terraform", "audit", "mcp", "model-context-protocol"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -34,8 +34,6 @@ dependencies = [
     "python-louvain>=0.16",
     # IAM Analysis
     "parliament>=1.6",
-    # parliament imports pkg_resources, which setuptools 81 removed
-    "setuptools<81",
     # Visualisation
     "jinja2>=3.1",
     "svgwrite>=1.4",
@@ -98,6 +96,9 @@ full = [
     "diagrams>=0.23",
     "weasyprint>=60.0",
     "policy-sentry>=0.12",
+    # Security floor for a transitive dependency (0.8.0): soupsieve before 4.0
+    # has known advisories (through policy-sentry and beautifulsoup4)
+    "soupsieve>=4.0",
 ]
 
 # Builds the documentation site (mkdocs.yml): pip install --group docs
