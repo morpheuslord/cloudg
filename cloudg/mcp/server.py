@@ -20,43 +20,27 @@ with one of these implementations (``flavor``):
 Whatever the flavor: HTTP binds ``127.0.0.1`` by default, validates
 ``Origin`` / ``Host`` against loopback (DNS-rebinding protection), and
 optional static bearer tokens (``auth_tokens=["TOKEN:role1,role2", ...]``)
-map callers to principals with roles for the policy.
+map callers to principals with roles for the policy. Binding anything other
+than loopback needs those tokens, or ``allow_unauthenticated=True``.
 
 :func:`create_layer_from_options` builds a layer from CLI-style options
-and is what ``cloudg mcp serve`` uses. Its keyword arguments:
-
-* ``config`` / ``config_path``: cloudg configuration (or a ``config.yaml`` path).
-* ``policy``: policy object, profile name, file path or dict.
-* ``datasets``: files to preload, ``PATH`` or ``NAME=PATH``.
-* ``prefix``, ``include_categories``, ``exclude_categories``,
-  ``include_tools``, ``exclude_tools``: name prefix and catalog filters.
-* ``read_only``: drop tools that write files, call cloud APIs, run
-  scanners or are destructive.
-* ``audit_log``: JSONL audit file (see
-  :class:`~cloudg.mcp.middleware.AuditLogMiddleware`).
-* ``metrics``: count calls and expose ``cloudg://metrics``.
-* ``cache_ttl``: cache read-only idempotent tool results for N seconds.
-* ``max_concurrency``: cap concurrent tool calls.
-* ``registry``: serve this registry instead of the built-in catalog.
-* ``middleware``: extra middleware (innermost).
-* ``default_timeout``, ``workspace`` and any other keyword: passed to the
-  layer.
+(a :class:`LayerBuildOptions`, or keywords with the same names) and is what
+``cloudg mcp serve`` uses.
 """
 
 from __future__ import annotations
 
 import asyncio
 import dataclasses
-import json
 import logging
 import sys
-from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
 from cloudg.mcp.core import Capability, Registry
-from cloudg.mcp.native.auth import PRINCIPAL_SCOPE_KEY, PrincipalResolver, TokenAuth
+from cloudg.mcp.native.asgi import TokenAuthASGIMiddleware
+from cloudg.mcp.native.auth import PrincipalResolver, TokenAuth
 
 if TYPE_CHECKING:  # pragma: no cover
     from cloudg.mcp.layer import CloudGMCPLayer
@@ -65,6 +49,7 @@ logger = logging.getLogger("cloudg.mcp.server")
 
 __all__ = [
     "FLAVORS",
+    "LayerBuildOptions",
     "ServeOptions",
     "TRANSPORTS",
     "TokenAuthASGIMiddleware",
@@ -193,53 +178,98 @@ def _select_registry(registry: Registry | None, read_only: bool) -> Registry:
     return read_only_registry(registry) if read_only else registry
 
 
-def create_layer_from_options(
-    *,
-    config: Any = None,
-    config_path: str | None = None,
-    policy: Any = None,
-    datasets: Iterable[str] = (),
-    prefix: str = "",
-    include_categories: Iterable[str] | None = None,
-    exclude_categories: Iterable[str] | None = None,
-    include_tools: Iterable[str] | None = None,
-    exclude_tools: Iterable[str] | None = None,
-    read_only: bool = False,
-    audit_log: str | Path | None = None,
-    metrics: bool = True,
-    cache_ttl: float | None = None,
-    max_concurrency: int | None = None,
-    registry: Registry | None = None,
-    middleware: Sequence[Any] = (),
-    default_timeout: float | None = 300.0,
-    workspace: Any = None,
-    **layer_kwargs: Any,
-) -> "CloudGMCPLayer":
-    """Build a :class:`CloudGMCPLayer` from CLI-style options (the
-    arguments are described in the module docstring)."""
-    from cloudg.mcp.layer import CloudGMCPLayer, LayerOptions
+@dataclass(frozen=True)
+class LayerBuildOptions:
+    """Everything :func:`create_layer_from_options` takes, as one value.
 
-    registry = _select_registry(registry, read_only)
-    stack, metrics_mw, cache_mw = _middleware_stack(
-        audit_log, metrics, max_concurrency, cache_ttl, middleware
-    )
-    options = LayerOptions(
-        workspace=workspace,
-        policy=policy,
-        registry=registry,
-        include_categories=include_categories,
-        exclude_categories=exclude_categories,
-        include_tools=include_tools,
-        exclude_tools=exclude_tools,
-        prefix=prefix,
-        middleware=stack,
-        default_timeout=default_timeout,
-    )
-    layer = CloudGMCPLayer(_resolve_config(config, config_path), options=options, **layer_kwargs)
-    _attach_middleware(layer, metrics_mw, cache_mw)
-    for spec in datasets:
-        _load_dataset(layer, spec)
-    return layer
+    Attributes:
+        config / config_path: cloudg configuration (or a ``config.yaml`` path).
+        policy: Policy object, profile name, file path or dict.
+        datasets: Files to preload, ``PATH`` or ``NAME=PATH``.
+        prefix / include_categories / exclude_categories / include_tools /
+            exclude_tools: Name prefix and catalog filters.
+        read_only: Drop tools that write files, call cloud APIs, run
+            scanners or are destructive.
+        audit_log: JSONL audit file (see
+            :class:`~cloudg.mcp.middleware.AuditLogMiddleware`).
+        metrics: Count calls and expose ``cloudg://metrics``.
+        cache_ttl: Cache read-only idempotent tool results for N seconds.
+        max_concurrency: Cap concurrent tool calls.
+        registry: Serve this registry instead of the built-in catalog.
+        middleware: Extra middleware (innermost).
+        default_timeout / workspace: Passed to the layer.
+        layer_kwargs: Any other keyword for the layer.
+    """
+
+    config: Any = None
+    config_path: str | None = None
+    policy: Any = None
+    datasets: Iterable[str] = ()
+    prefix: str = ""
+    include_categories: Iterable[str] | None = None
+    exclude_categories: Iterable[str] | None = None
+    include_tools: Iterable[str] | None = None
+    exclude_tools: Iterable[str] | None = None
+    read_only: bool = False
+    audit_log: str | Path | None = None
+    metrics: bool = True
+    cache_ttl: float | None = None
+    max_concurrency: int | None = None
+    registry: Registry | None = None
+    middleware: Sequence[Any] = ()
+    default_timeout: float | None = 300.0
+    workspace: Any = None
+    layer_kwargs: Mapping[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def build(
+        cls, options: "LayerBuildOptions | None", kwargs: dict[str, Any]
+    ) -> "LayerBuildOptions":
+        """``options`` with ``kwargs`` applied. Keywords that are not option
+        names go to the layer itself."""
+        names = {f.name for f in dataclasses.fields(cls)} - {"layer_kwargs"}
+        base = options or cls()
+        extra = {k: v for k, v in kwargs.items() if k not in names}
+        known = {k: v for k, v in kwargs.items() if k in names}
+        return dataclasses.replace(base, **known, layer_kwargs={**base.layer_kwargs, **extra})
+
+    def create_layer(self) -> "CloudGMCPLayer":
+        """Build the layer these options describe."""
+        from cloudg.mcp.layer import CloudGMCPLayer, LayerOptions
+
+        registry = _select_registry(self.registry, self.read_only)
+        stack, metrics_mw, cache_mw = _middleware_stack(
+            self.audit_log, self.metrics, self.max_concurrency, self.cache_ttl, self.middleware
+        )
+        options = LayerOptions(
+            workspace=self.workspace,
+            policy=self.policy,
+            registry=registry,
+            include_categories=self.include_categories,
+            exclude_categories=self.exclude_categories,
+            include_tools=self.include_tools,
+            exclude_tools=self.exclude_tools,
+            prefix=self.prefix,
+            middleware=stack,
+            default_timeout=self.default_timeout,
+        )
+        config = _resolve_config(self.config, self.config_path)
+        layer = CloudGMCPLayer(config, options=options, **self.layer_kwargs)
+        _attach_middleware(layer, metrics_mw, cache_mw)
+        for spec in self.datasets:
+            _load_dataset(layer, spec)
+        return layer
+
+
+def create_layer_from_options(
+    options: LayerBuildOptions | None = None, /, **kwargs: Any
+) -> "CloudGMCPLayer":
+    """Build a :class:`CloudGMCPLayer` from CLI-style options: a
+    :class:`LayerBuildOptions`, keywords with its field names, or both
+    (keywords win). Other keywords are passed to the layer."""
+    if options is not None and not isinstance(options, LayerBuildOptions):
+        raise TypeError("create_layer_from_options() takes a LayerBuildOptions or keywords")
+    return LayerBuildOptions.build(options, kwargs).create_layer()
 
 
 # ---------------------------------------------------------------------------
@@ -264,6 +294,9 @@ class ServeOptions:
         stateless: Session-less Streamable HTTP.
         page_size: List page size (native flavor).
         principal_resolver: Custom ``fn(RequestInfo) -> Principal``.
+        allow_unauthenticated: Serve HTTP on a non-loopback address without
+            a bearer token (for example behind a proxy that does its own
+            authentication). Off by default, and a warning is logged when on.
         log_level: Level of the ``cloudg`` logger (stderr).
         ready: Future resolved with the bound ``(host, port)`` once an HTTP
             server listens (native flavor), for tests and embedding.
@@ -283,6 +316,7 @@ class ServeOptions:
     stateless: bool = False
     page_size: int = 100
     principal_resolver: PrincipalResolver | None = None
+    allow_unauthenticated: bool = False
     log_level: str = "INFO"
     ready: "asyncio.Future[Any] | None" = None
 
@@ -296,6 +330,21 @@ class ServeOptions:
                 f"serve_async() got unexpected keyword argument(s): {', '.join(unknown)}"
             )
         return dataclasses.replace(options or cls(), **kwargs)
+
+    def validate(self, transport: str) -> str:
+        """Check these options for ``transport`` with
+        :func:`validate_serve_options` and return the resolved flavor."""
+        auth = _token_auth(self.auth, self.auth_tokens)
+        return validate_serve_options(
+            self.flavor,
+            transport,
+            cors_origins=self.cors_origins,
+            json_response=self.json_response,
+            stateless=self.stateless,
+            host=self.host,
+            authenticated=auth is not None and auth.enforced,
+            allow_unauthenticated=self.allow_unauthenticated,
+        )
 
 
 def resolve_flavor(flavor: str = "auto") -> str:
@@ -346,9 +395,16 @@ def validate_serve_options(
     cors_origins: Sequence[str] = (),
     json_response: bool = False,
     stateless: bool = False,
+    host: str = "127.0.0.1",
+    authenticated: bool = False,
+    allow_unauthenticated: bool = False,
 ) -> str:
     """Resolve ``flavor`` and refuse option combinations a flavor cannot
     honour, instead of silently ignoring them. Returns the resolved flavor.
+
+    For HTTP it also refuses an empty ``host`` and a non-loopback ``host``
+    without ``authenticated`` (a bearer token is enforced), unless
+    ``allow_unauthenticated`` is set. This applies to every flavor.
 
     Raises:
         ValueError: with a message naming the option and the alternatives.
@@ -358,6 +414,7 @@ def validate_serve_options(
     resolved = resolve_flavor(flavor)
     if transport == "stdio":
         return resolved
+    _check_http_bind(host, authenticated, allow_unauthenticated)
     if cors_origins and resolved != "native":
         raise ValueError(
             "--cors-origin is only supported by the native flavor (use --flavor native)"
@@ -368,6 +425,26 @@ def validate_serve_options(
             "flavor cannot combine them with --transport sse"
         )
     return resolved
+
+
+def _check_http_bind(host: str, authenticated: bool, allow_unauthenticated: bool) -> None:
+    """Refuse an HTTP bind that would put every tool on the network
+    without a bearer token."""
+    from cloudg.mcp.native._http_io import is_loopback
+
+    if not (host or "").strip():
+        raise ValueError(
+            "--host is empty, which binds every interface; use 0.0.0.0 to bind all "
+            "interfaces, or 127.0.0.1 for this machine only"
+        )
+    if authenticated or allow_unauthenticated or is_loopback(host):
+        return
+    raise ValueError(
+        f"refusing to serve on {host} without authentication: anyone who can reach it "
+        "could call every cloudg tool. Set --auth-token (or $CLOUDG_MCP_AUTH_TOKENS), "
+        "bind 127.0.0.1, or pass --allow-unauthenticated if something in front of the "
+        "server already authenticates callers"
+    )
 
 
 def serve(layer: "CloudGMCPLayer", transport: str = "stdio", **kwargs: Any) -> None:
@@ -392,7 +469,12 @@ async def serve_async(
     ``options=`` or as keywords (``flavor``, ``host``, ``port``, ``path``,
     ``auth``, ``auth_tokens``, ``allowed_origins``, ``allowed_hosts``,
     ``cors_origins``, ``json_response``, ``stateless``, ``page_size``,
-    ``principal_resolver``, ``log_level``, ``ready``).
+    ``principal_resolver``, ``allow_unauthenticated``, ``log_level``,
+    ``ready``).
+
+    HTTP on an address other than loopback needs ``auth`` / ``auth_tokens``
+    or ``allow_unauthenticated=True``; otherwise :class:`ValueError` is
+    raised before anything binds.
 
     ``Origin`` is always validated: loopback origins are accepted by default,
     and same-origin requests when the ``Host`` header is validated. ``Host``
@@ -400,18 +482,12 @@ async def serve_async(
     is only checked when ``allowed_hosts`` is given.
     """
     opts = ServeOptions.build(options, kwargs)
-    flavor = validate_serve_options(
-        opts.flavor,
-        transport,
-        cors_origins=opts.cors_origins,
-        json_response=opts.json_response,
-        stateless=opts.stateless,
-    )
+    opts = dataclasses.replace(opts, auth=_token_auth(opts.auth, opts.auth_tokens))
+    opts = dataclasses.replace(opts, flavor=opts.validate(transport))
     _ensure_stderr_logging(opts.log_level)
-    opts = dataclasses.replace(opts, flavor=flavor, auth=_token_auth(opts.auth, opts.auth_tokens))
     if transport == "stdio" and opts.auth:
         logger.info("auth tokens are ignored on stdio (the local user launched the server)")
-    serve_fn = {"native": _serve_native, "sdk": _serve_sdk}.get(flavor, _serve_fastmcp)
+    serve_fn = {"native": _serve_native, "sdk": _serve_sdk}.get(opts.flavor, _serve_fastmcp)
     try:
         await serve_fn(layer, transport, opts)
     finally:
@@ -481,95 +557,6 @@ def _security_settings() -> Any:
     except ImportError:  # mcp < 1.10
         return None
     return TransportSecuritySettings(enable_dns_rebinding_protection=False)
-
-
-class TokenAuthASGIMiddleware:
-    """ASGI middleware for SDK / fastmcp HTTP apps: DNS-rebinding guard,
-    bearer-token auth and session binding.
-
-    ``guard`` (an :class:`~cloudg.mcp.native.http.OriginHostGuard`) rejects
-    bad ``Host`` (421) and ``Origin`` (403) headers exactly like the native
-    server. With ``auth``, a missing or unknown bearer token gets 401; on
-    success the principal is stored in ``scope["cloudg.principal"]`` and
-    ``scope["state"]["cloudg.principal"]``, where the adapters' default
-    principal resolution finds it. Lifespan and non-HTTP scopes pass through.
-
-    Session binding: the ``Mcp-Session-Id`` the app issues is remembered
-    with the authenticated principal's id (the last ``max_bound_sessions``
-    ids), and a request presenting that id as another principal gets 404,
-    as on the native server. Ids issued over the legacy HTTP+SSE transport
-    travel in the event stream, not a header, so they are not bound here.
-    """
-
-    def __init__(
-        self,
-        app: Any,
-        auth: TokenAuth | None,
-        guard: Any = None,
-        *,
-        max_bound_sessions: int = 10000,
-    ) -> None:
-        self.app = app
-        self.auth = auth
-        self.guard = guard
-        self.max_bound_sessions = max_bound_sessions
-        self._owners: OrderedDict[str, str] = OrderedDict()
-
-    @staticmethod
-    async def _reject(
-        send: Any, status: int, message: str, extra: list[tuple[bytes, bytes]] | None = None
-    ) -> None:
-        body = json.dumps(
-            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
-        ).encode()
-        headers = [
-            (b"content-type", b"application/json"),
-            (b"content-length", str(len(body)).encode()),
-            *(extra or []),
-        ]
-        await send({"type": "http.response.start", "status": status, "headers": headers})
-        await send({"type": "http.response.body", "body": body})
-
-    def _bind_send(self, send: Any, owner: str) -> Any:
-        """``send`` that records the session id a response issues."""
-
-        async def recording_send(message: dict[str, Any]) -> None:
-            if message.get("type") == "http.response.start":
-                for key, value in message.get("headers") or ():
-                    if bytes(key).lower() == b"mcp-session-id":
-                        self._owners[bytes(value).decode("latin-1")] = owner
-                        while len(self._owners) > self.max_bound_sessions:
-                            self._owners.popitem(last=False)
-            await send(message)
-
-        return recording_send
-
-    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        if scope.get("type") != "http" or not (self.auth or self.guard):
-            await self.app(scope, receive, send)
-            return
-        headers = {
-            k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])
-        }
-        if self.guard is not None:
-            rejected = self.guard.check(headers.get("host"), headers.get("origin"))
-            if rejected is not None:
-                await self._reject(send, *rejected)
-                return
-        principal = self.auth.authenticate(headers.get("authorization")) if self.auth else None
-        if principal is None and self.auth and self.auth.required:
-            challenge = [(b"www-authenticate", b'Bearer realm="cloudg-mcp"')]
-            await self._reject(send, 401, "Unauthorized", challenge)
-            return
-        if principal is not None:
-            scope[PRINCIPAL_SCOPE_KEY] = principal
-            scope.setdefault("state", {})[PRINCIPAL_SCOPE_KEY] = principal
-        owner = principal.id if principal is not None else ""
-        sid = headers.get("mcp-session-id")
-        if sid and self._owners.get(sid, owner) != owner:
-            await self._reject(send, 404, "Session not found")
-            return
-        await self.app(scope, receive, self._bind_send(send, owner))
 
 
 def _sdk_major() -> int:
@@ -671,13 +658,35 @@ async def _serve_sdk(layer: "CloudGMCPLayer", transport: str, opts: ServeOptions
 
 
 async def _run_uvicorn(app: Any, opts: ServeOptions) -> None:
-    """Serve an SDK / fastmcp ASGI app behind the cloudg guard and auth."""
+    """Serve an SDK / fastmcp ASGI app behind the cloudg guard and auth,
+    with the native server's connection, keep-alive and header caps."""
+    import inspect
+
     import uvicorn
 
+    from cloudg.mcp.native.http import MAX_HEADER_BYTES, HTTPConfig, warn_unauthenticated_bind
+
+    warn_unauthenticated_bind(opts.host, opts.auth)
     guard = _guard(opts.host, opts.allowed_origins, opts.allowed_hosts)
-    asgi = TokenAuthASGIMiddleware(app, opts.auth, guard)
+    caps = HTTPConfig()
+    asgi = TokenAuthASGIMiddleware(app, opts.auth, guard, max_bound_sessions=caps.max_sessions)
+    accepted = inspect.signature(uvicorn.Config).parameters
+    keep_alive = accepted.get("timeout_keep_alive")
+    limits = {
+        "limit_concurrency": caps.max_connections,
+        # never looser than uvicorn's own idle keep-alive default
+        "timeout_keep_alive": min(
+            int(caps.header_timeout), getattr(keep_alive, "default", caps.header_timeout)
+        ),
+        "h11_max_incomplete_event_size": MAX_HEADER_BYTES,
+    }
     config = uvicorn.Config(
-        asgi, host=opts.host, port=opts.port, log_level=opts.log_level.lower(), lifespan="on"
+        asgi,
+        host=opts.host,
+        port=opts.port,
+        log_level=opts.log_level.lower(),
+        lifespan="on",
+        **{name: value for name, value in limits.items() if name in accepted},
     )
     await uvicorn.Server(config).serve()
 

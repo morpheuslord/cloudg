@@ -4,6 +4,7 @@ principal options and output helpers."""
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import sys
@@ -14,6 +15,7 @@ import click
 from cloudg.mcp.context import Principal
 
 AUTH_TOKENS_ENV = "CLOUDG_MCP_AUTH_TOKENS"
+ALLOW_UNAUTHENTICATED_ENV = "CLOUDG_MCP_ALLOW_UNAUTHENTICATED"
 
 
 # ---------------------------------------------------------------------------
@@ -93,8 +95,9 @@ _LAYER_OPTIONS = (
         "registry_ref",
         default=None,
         metavar="MODULE:ATTR",
-        help="Serve a custom Registry (or a zero-argument factory returning one) "
-        "instead of the built-in catalog.",
+        help="Serve a custom Registry instead of the built-in catalog: a Registry "
+        "instance, a Registry subclass, or a zero-argument function annotated "
+        "'-> Registry' or marked with cloudg_registry_factory = True.",
     ),
 )
 
@@ -137,14 +140,43 @@ def _parse_registry_ref(ref: str) -> tuple[str, list[str]]:
     return module_name, attr.split(".")
 
 
-def _load_registry(ref: str | None) -> Any:
-    """Load ``--registry MODULE:ATTR``: a :class:`~cloudg.mcp.core.Registry`
-    or a zero-argument factory returning one.
+#: Set this attribute to ``True`` on a function to let ``--registry`` call it.
+REGISTRY_FACTORY_MARK = "cloudg_registry_factory"
 
-    This imports and runs operator code, exactly like ``python -m MODULE``
-    would: the value comes from the command line or config of whoever starts
-    the server, never from an MCP client. It is validated as a plain dotted
-    module name and a public attribute path before anything is imported.
+
+def _is_registry_factory(obj: Any, registry_cls: type) -> bool:
+    """Whether ``--registry`` may call ``obj``. Only a Registry subclass, a
+    function marked with :data:`REGISTRY_FACTORY_MARK`, or a function whose
+    return annotation names Registry (or a subclass) qualifies, so a name
+    like ``os:fork`` is refused without being called."""
+    if isinstance(obj, type):
+        return issubclass(obj, registry_cls)
+    if not inspect.isfunction(obj):
+        return False
+    if getattr(obj, REGISTRY_FACTORY_MARK, False) is True:
+        return True
+    try:
+        returns = inspect.get_annotations(obj).get("return")
+    except Exception:  # an annotation that cannot be evaluated is no mark
+        return False
+    if isinstance(returns, str) and _DOTTED_NAME.fullmatch(returns):
+        # postponed annotation: look the name up, never evaluate it
+        head, *rest = returns.split(".")
+        returns = obj.__globals__.get(head)
+        for part in rest:
+            returns = getattr(returns, part, None)
+    return isinstance(returns, type) and issubclass(returns, registry_cls)
+
+
+def _load_registry(ref: str | None) -> Any:
+    """Load ``--registry MODULE:ATTR``: a :class:`~cloudg.mcp.core.Registry`,
+    or a factory :func:`_is_registry_factory` accepts, called with no
+    arguments. Anything else is refused before it is called.
+
+    This imports operator code, exactly like ``python -m MODULE`` would: the
+    value comes from the command line of whoever starts the server, never
+    from an MCP client. It is validated as a plain dotted module name and a
+    public attribute path before anything is imported.
     """
     if not ref:
         return None
@@ -160,22 +192,24 @@ def _load_registry(ref: str | None) -> Any:
             obj = getattr(obj, part)
     except (ImportError, AttributeError) as exc:
         raise click.BadParameter(f"cannot import {ref!r}: {exc}", param_hint="--registry") from exc
-    if not isinstance(obj, Registry) and callable(obj):
+    if not isinstance(obj, Registry) and _is_registry_factory(obj, Registry):
         obj = obj()
     if not isinstance(obj, Registry):
         raise click.BadParameter(
-            f"{ref!r} is not a cloudg.mcp.core.Registry (or a factory returning one)",
+            f"{ref!r} is not a cloudg.mcp.core.Registry or a registry factory (a Registry "
+            "subclass, or a function annotated '-> Registry' or marked with "
+            f"{REGISTRY_FACTORY_MARK} = True)",
             param_hint="--registry",
         )
     return obj
 
 
 def _build_layer(ctx: click.Context, opts: dict[str, Any], **extra: Any) -> Any:
-    from cloudg.mcp.server import create_layer_from_options
+    from cloudg.mcp.server import LayerBuildOptions, create_layer_from_options
 
     registry = _load_registry(opts.get("registry_ref"))
     try:
-        return create_layer_from_options(
+        options = LayerBuildOptions(
             config=None if opts.get("config_path") else _parent_config(ctx),
             config_path=opts.get("config_path"),
             policy=opts.get("policy"),
@@ -191,6 +225,7 @@ def _build_layer(ctx: click.Context, opts: dict[str, Any], **extra: Any) -> Any:
             registry=registry,
             **extra,
         )
+        return create_layer_from_options(options)
     except (FileNotFoundError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
 

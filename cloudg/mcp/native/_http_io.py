@@ -11,10 +11,12 @@ import base64
 import fnmatch
 import ipaddress
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any, Iterable
 from urllib.parse import parse_qs, urlsplit
 
+from cloudg.mcp.native.auth import TokenAuth
 from cloudg.mcp.native.jsonrpc import (
     CLIENT_CAPABILITIES_META_KEY,
     HEADER_MISMATCH,
@@ -39,6 +41,7 @@ __all__ = [
     "modern_rejection",
     "post_accepts",
     "read_request",
+    "warn_unauthenticated_bind",
 ]
 
 REASONS = {
@@ -68,6 +71,8 @@ _LOOPBACK_ORIGINS = [
 ]
 _LOOPBACK_HOSTS = ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "[::1]", "[::1]:*"]
 MAX_HEADER_BYTES = 64 * 1024
+# the native server's logger, so the warning reads the same on every flavor
+logger = logging.getLogger("cloudg.mcp.native.http")
 _NAME_BEARING = {"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}
 
 
@@ -98,12 +103,32 @@ class HTTPError(Exception):
 
 
 def is_loopback(host: str) -> bool:
-    if host in ("localhost", ""):
+    """True when binding ``host`` only listens on this machine.
+
+    An empty host is not loopback: sockets and uvicorn bind every
+    interface for it, the same as ``0.0.0.0`` and ``::``.
+    """
+    if host.lower() == "localhost":
         return True
     try:
         return ipaddress.ip_address(host.strip("[]")).is_loopback
     except ValueError:
         return False
+
+
+def warn_unauthenticated_bind(host: str, auth: TokenAuth | None) -> bool:
+    """Log a warning when ``host`` is reachable from the network and no
+    bearer token is enforced. Every HTTP flavor calls this when it starts.
+    Returns whether it warned."""
+    if is_loopback(host) or (auth is not None and auth.enforced):
+        return False
+    logger.warning(
+        "MCP HTTP server bound to %s WITHOUT AUTHENTICATION: anyone who can reach this "
+        "address can call every cloudg tool, including the live-scan tools that use this "
+        "host's cloud credentials. Set --auth-token or bind 127.0.0.1.",
+        host or "every interface",
+    )
+    return True
 
 
 def accepts(headers: dict[str, str]) -> tuple[bool, bool]:
