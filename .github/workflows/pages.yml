@@ -21,6 +21,7 @@ on:
       - "CHANGELOG.md"
       - "README.md"
       - "pyproject.toml"
+      - "uv.lock"
       - "mkdocs.yml"
       - ".github/workflows/pages.yml"
   pull_request:
@@ -42,21 +43,27 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tags, so source links point at the release tag
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
       # The CLI, config and API reference pages are generated from the code,
-      # so cloudg is installed next to the docs dependency group. pip reads
-      # dependency groups from 25.1 on.
+      # so cloudg is installed next to the docs dependency group, at the
+      # versions uv.lock pins.
       - name: Install cloudg and the docs tools
         run: |
-          python -m pip install --upgrade "pip>=25.1"
-          pip install . --group docs
+          uv sync --locked --group docs --python 3.12
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Build the site
         env:
@@ -64,7 +71,7 @@ jobs:
           DISABLE_MKDOCS_2_WARNING: "true"
         run: mkdocs build --strict
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         if: github.event_name != 'pull_request'
         with:
           path: site/dist/
@@ -84,9 +91,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}

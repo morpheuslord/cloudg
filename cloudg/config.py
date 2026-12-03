@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -422,7 +422,7 @@ class TerraformConfig(BaseModel):
     output_dir: str = Field(default="./reports/terraform")
 
 
-REPORT_FORMATS: tuple[str, ...] = ("html", "json", "svg")
+REPORT_FORMATS: tuple[str, ...] = ("html", "json", "svg", "csv")
 
 
 class ReportConfig(BaseModel):
@@ -431,8 +431,9 @@ class ReportConfig(BaseModel):
     formats: list[str] = Field(
         default=["html", "json", "svg"],
         description="Reports written by cloudg run and by CloudGEngine.run_pipeline and "
-        "run_from_reports: html, json, svg (svg needs collected assets, so "
-        "run_from_reports skips it). cloudg report and cloudg ingest use --format.",
+        "run_from_reports: html, json, svg, csv (svg needs collected assets, so "
+        "run_from_reports skips it; csv writes findings.csv, one row per finding, "
+        "and is off unless listed). cloudg report and cloudg ingest use --format.",
     )
     inline_js: bool = Field(
         default=True,
@@ -535,6 +536,11 @@ class CloudGConfig(BaseModel):
         description="Throttling resilience: rate limits, retries, circuit breakers, live-run guard",
     )
     log_file: str | None = None
+    log_format: Literal["text", "json"] = Field(
+        default="text",
+        description="Log line format: text (Rich, on the terminal) or json (one JSON "
+        "object per line on stderr, and in log_file). The --log-format flag wins.",
+    )
     verbose: bool = False
     concurrency_limit: int = Field(
         default=5,
@@ -551,6 +557,12 @@ class CloudGConfig(BaseModel):
     def _unknown_keys(cls, data: Any) -> Any:
         _warn_unknown_keys_deep(data, cls, "")
         return data
+
+    @field_validator("log_format", mode="before")
+    @classmethod
+    def _lower_log_format(cls, value: Any) -> Any:
+        """``log_format: JSON`` means json."""
+        return value.strip().lower() if isinstance(value, str) else value
 
     def model_post_init(self, __context: Any) -> None:
         """Handle backward-compat: if 'provider' is set but 'providers' is default, migrate."""

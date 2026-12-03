@@ -50,15 +50,19 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "finding"
 
 
-def rule_id(finding: Finding) -> str:
-    """``<tool>/<check id>``, or ``<tool>/<slug of the title>`` without a check id.
+def check_id(finding: Finding) -> str:
+    """The scanner's check id, or a slug of the title when there is none.
 
     A Prowler finding Id names one resource, so the check name inside it is
     used instead, as the normaliser does when it deduplicates.
     """
     src = (finding.source_finding_id or "").strip()
-    check = prowler_check_id(src) or src or _slug(finding.title)
-    return f"{_slug(finding.source_tool)}/{check}"
+    return prowler_check_id(src) or src or _slug(finding.title)
+
+
+def rule_id(finding: Finding) -> str:
+    """``<tool>/<check id>``, with the check id from :func:`check_id`."""
+    return f"{_slug(finding.source_tool)}/{check_id(finding)}"
 
 
 def _segment(value: str | None) -> str:

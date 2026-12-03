@@ -1,0 +1,55 @@
+# Weekly dependency updates. Minor and patch bumps land as one grouped PR per
+# ecosystem; major bumps stay separate so they get a proper look.
+# Security updates are not delayed by the cooldown or the PR limits.
+version: 2
+
+updates:
+  # Python dependencies: updates pyproject.toml and uv.lock together
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+
+  # Workflow actions, pinned by commit SHA
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  # Base and tool images in the Dockerfile, pinned by tag and digest
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: docker
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The image copies /usr/local/lib/python3.12 between stages and Prowler
+      # needs Python < 3.14, so a Python minor bump is a manual change
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

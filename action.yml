@@ -91,7 +91,7 @@ inputs:
     required: false
     default: "14"
   version:
-    description: "cloudg release to install from PyPI (0.7.1). Empty: the release this action was pinned to."
+    description: "cloudg release to install from PyPI (0.8.0). Empty: the release this action was pinned to."
     required: false
     default: ""
   python-version:

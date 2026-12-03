@@ -49,7 +49,6 @@ Usage (programmatic):
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from pathlib import Path
@@ -64,6 +63,7 @@ from cloudg.inventory.mapper_result import (
     _HIERARCHY_TYPES,
     InventoryResult,
     _service_of,
+    _write_json,
 )
 from cloudg.schema.models import (
     AssetType,
@@ -738,15 +738,12 @@ class InventoryMapper:
         out.mkdir(parents=True, exist_ok=True)
         paths: dict[str, Path] = {}
 
-        asset_map_path = out / "asset-map.json"
-        with open(asset_map_path, "w") as f:
-            json.dump(self.build_asset_map(result, findings), f, indent=2, default=str)
-        paths["asset_map"] = asset_map_path
-
-        compliance_path = out / "compliance-map.json"
-        with open(compliance_path, "w") as f:
-            json.dump(self.build_compliance_map(result, findings), f, indent=2, default=str)
-        paths["compliance_map"] = compliance_path
+        paths["asset_map"] = _write_json(
+            out / "asset-map.json", self.build_asset_map(result, findings)
+        )
+        paths["compliance_map"] = _write_json(
+            out / "compliance-map.json", self.build_compliance_map(result, findings)
+        )
 
         return paths
 

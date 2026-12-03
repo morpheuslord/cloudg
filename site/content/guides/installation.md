@@ -19,12 +19,13 @@ Credentials are not needed to install, and not needed at all for `cloudg ingest`
 
 ## Install cloudg
 
-=== "pip"
+cloudg is published on PyPI as `cloudg` and on GitHub Container Registry as `ghcr.io/morpheuslord/cloudg`. Use one of those unless you plan to change the code.
+
+=== "pipx"
 
     ```bash
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install "cloudg[all]"
+    # a standalone CLI in its own environment
+    pipx install "cloudg[all]"
     ```
 
 === "uv"
@@ -36,20 +37,30 @@ Credentials are not needed to install, and not needed at all for `cloudg ingest`
     uv pip install "cloudg[all]"
     ```
 
+=== "pip"
+
+    ```bash
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install "cloudg[all]"
+    ```
+
 === "Docker"
 
     ```bash
-    docker pull ghcr.io/morpheuslord/cloudg:latest
-    docker run --rm ghcr.io/morpheuslord/cloudg:latest --version
+    docker pull ghcr.io/morpheuslord/cloudg:0.8.0
+    docker run --rm ghcr.io/morpheuslord/cloudg:0.8.0 --version
     ```
+
+pipx and `uv tool` keep cloudg and its dependencies out of your other environments and put the `cloudg` and `cloudg-mcp` commands in `~/.local/bin`. Use pip into a virtualenv when you also want to `import cloudg` from your own Python code.
 
 Quote the package spec. In zsh, unquoted square brackets are a glob pattern and `pip install cloudg[all]` fails with "no matches found".
 
-The Docker image already contains cloudg, the AWS, Azure and GCP SDKs, Prowler, Checkov, Trivy and Parliament. It is the shortest way to the full pipeline; [Docker](docker.md) covers running it with credentials and volumes.
+The Docker image already contains cloudg, the AWS, Azure and GCP SDKs, Prowler, Checkov, Trivy and Parliament. It is the shortest way to the full pipeline; [Docker](docker.md) covers running it with credentials and volumes. Images from 0.8.0 on are signed with cosign and carry an SBOM and build provenance; the [security policy](https://github.com/morpheuslord/cloudg/blob/main/SECURITY.md#verifying-releases) has the command that checks the signature.
 
 ### From a source checkout
 
-Contributors, and anyone who wants the newest code on `main`, install in editable mode:
+Only contributors, and anyone who wants code on `main` that is not released yet, need this. Install the checkout in editable mode:
 
 ```bash
 git clone https://github.com/morpheuslord/cloudg.git
@@ -175,19 +186,20 @@ Check the version and that the command group loads:
 
 ```console
 $ cloudg --version
-cloudg, version 0.6.0
+cloudg, version 0.8.0
 $ cloudg --help
 Usage: cloudg [OPTIONS] COMMAND [ARGS]...
 ...
 Commands:
   collect  Collect cloud assets from the specified provider.
   deps     Explore interdependencies in a saved inventory map.
+  gate     Fail a CI job on findings at or above a severity.
   ingest   Aggregate existing scanner outputs; no scanners are executed.
   map      Map the complete infrastructure inventory, with no scanners...
   mcp      Model Context Protocol server: expose cloudg to AI assistants.
   report   Generate reports from existing scan data.
   run      Run the full pipeline: collect → scan → normalise → render.
-  scan     Run security scanners and generate findings.
+  scan     Run security scanners and write raw-findings.json.
 ```
 
 Then see which scanners cloudg will find:
@@ -233,10 +245,10 @@ You should see "Ingested 1 findings from 1 tool(s), 1 after deduplication" and t
 
 ## Upgrading
 
-=== "pip"
+=== "pipx"
 
     ```bash
-    pip install --upgrade "cloudg[all]"
+    pipx upgrade cloudg
     ```
 
 === "uv"
@@ -245,21 +257,28 @@ You should see "Ingested 1 findings from 1 tool(s), 1 after deduplication" and t
     uv tool upgrade cloudg
     ```
 
+=== "pip"
+
+    ```bash
+    pip install --upgrade "cloudg[all]"
+    ```
+
 === "Docker"
 
     ```bash
-    docker pull ghcr.io/morpheuslord/cloudg:latest
+    # replace 0.8.0 with the release you want
+    docker pull ghcr.io/morpheuslord/cloudg:0.8.0
     ```
 
 For a source checkout, `git pull` and then reinstall: `uv pip install -e ".[all,dev]"`. Reinstalling matters when the entry points change. The `cloudg-mcp` console script arrived in 0.6.0, so an editable install made before that does not have it until you reinstall.
 
-Image tags follow the release version (`ghcr.io/morpheuslord/cloudg:0.6.0`), and `latest` moves with each release. Pin the version tag in CI so an upgrade happens when you choose.
+Image tags follow the release version (`ghcr.io/morpheuslord/cloudg:0.8.0`), and `latest` moves with each release. Pin the version tag in CI so an upgrade happens when you choose.
 
 Configuration files carry over. A `config.yaml` that still uses the old single `provider:` key is migrated to `providers: [...]` when it loads. Read the [changelog](../changelog.md) before upgrading across a minor version; it lists every changed default and output field.
 
 ## Troubleshooting
 
-`cloudg: command not found` usually means the virtualenv is not active, or `~/.local/bin` is not on `PATH` after `uv tool install`. `python -m cloudg.cli --help` runs the same CLI from whichever interpreter you call it with.
+`cloudg: command not found` usually means the virtualenv is not active, or `~/.local/bin` is not on `PATH` after `pipx install` or `uv tool install` (`pipx ensurepath` fixes that for pipx). `python -m cloudg.cli --help` runs the same CLI from whichever interpreter you call it with.
 
 If pip says no matching distribution was found, or mentions "a different Python", the interpreter is older than 3.11. Create the venv with a newer one, for example `uv venv --python 3.12`.
 

@@ -59,6 +59,7 @@ $ cloudg ingest --prowler prowler.asff.json --checkov results_json.json --trivy 
   ⚠ trivy: skipping missing.json (Report path does not exist: missing.json)
   trivy: 1 findings
   ✓ JSON: out/findings.json
+  ✓ CSV: out/findings.csv
   ✓ HTML: out/report.html
   ✓ Raw findings: out/raw-findings.json
 
@@ -136,6 +137,7 @@ Written to `-o/--output` (default `./reports`).
 |---|---|---|
 | `raw-findings.json` | always | Every parsed finding before normalisation, as a JSON list |
 | `findings.json` | `--format json` or `all` | The normalised result: metadata, summary, findings, compliance. Its `assets` list and `graph` are empty, since nothing was collected. |
+| `findings.csv` | `--format csv` or `all` | One row per finding ([columns](../reference/output-files.md#findingscsv)). Provider, account, region and resource type stay empty without collected assets. |
 | `report.html` | `--format html` or `all` | The interactive report, without a topology |
 
 There is no SVG format here, because ingest has no inventory to draw. `raw-findings.json` is the file to pass to `cloudg map --findings` later.

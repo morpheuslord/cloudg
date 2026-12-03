@@ -17,12 +17,37 @@ This page takes the shortest path to each of cloudg's three entry points. It sti
 
 ### Install cloudg and a scanner
 
-```bash
-pip install "cloudg[aws]"
-pip install prowler
-```
+Install both from PyPI as standalone CLIs, each in its own environment:
+
+=== "pipx"
+
+    ```bash
+    pipx install "cloudg[aws]"
+    pipx install prowler
+    ```
+
+=== "uv"
+
+    ```bash
+    uv tool install "cloudg[aws]"
+    uv tool install prowler
+    ```
 
 Prowler is enough for a first run. cloudg skips scanners it cannot find on `PATH`, so you will see warnings for ScoutSuite, Checkov and Trivy; that is expected. [Installation](installation.md) covers the rest, and the [Docker image](docker.md) has Prowler, Checkov and Trivy built in.
+
+!!! tip "No local install: use the published image"
+
+    The image runs the same pipeline with your local AWS profile. Create `reports` first so it belongs to you and not to root:
+
+    ```bash
+    mkdir -p reports
+    docker run --rm \
+      -v ~/.aws:/home/cloudg/.aws:ro \
+      -v "$PWD/reports:/app/reports" \
+      ghcr.io/morpheuslord/cloudg:0.8.0 run -p aws --regions us-east-1
+    ```
+
+    Add `-e AWS_PROFILE=audit` to pick a named profile. The reports end up in `./reports` exactly as below, so skip to [Open the report](#open-the-report).
 
 ### Authenticate
 
@@ -93,8 +118,10 @@ If someone else runs the scanners (in CI, on a schedule, on another network), yo
 ### Install the core package
 
 ```bash
-pip install cloudg
+pipx install cloudg
 ```
+
+`uv tool install cloudg` works the same way.
 
 ### Point it at the files
 

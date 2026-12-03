@@ -6,22 +6,24 @@ description: The cloudg image bundles the CLI, the three cloud SDKs, Prowler, Ch
 The cloudg image bundles the CLI, the three cloud SDKs, Prowler, Checkov and Trivy. Mount your credentials and a reports directory, and every command runs the same way it does on the host.
 { .lede }
 
-**Image** `ghcr.io/morpheuslord/cloudg` &middot; **Base** `python:3.12-slim` &middot; **Entrypoint** `cloudg`
+**Image** `ghcr.io/morpheuslord/cloudg` &middot; **Platforms** `linux/amd64`, `linux/arm64` &middot; **Base** `python:3.12-slim` &middot; **Entrypoint** `cloudg`
 { .page-meta }
 
 The image is the quickest route to a full `cloudg run`, because the scanners are the hard part of a local install and the image has them preinstalled. It is also a clean way to run the MCP server on a host where you would rather not install Python packages.
 
 ## What is in the image
 
-The Dockerfile has three stages. The first installs the scanners, each Python one in its own virtualenv so their dependencies cannot collide. The second installs cloudg's Python dependencies with uv. The third copies both into a fresh `python:3.12-slim` and installs the cloudg source on top, so a code change rebuilds only the last few layers.
+The Dockerfile has three stages. The first installs the scanners, each Python one in its own virtualenv so their dependencies cannot collide. The second installs cloudg's Python dependencies with uv, from `uv.lock` with every hash checked, so the image gets the same versions CI tested. The third copies both into a fresh `python:3.12-slim` and installs the cloudg source on top, so a code change rebuilds only the last few layers.
+
+Nothing in the build floats. The base image, the Trivy image and the uv image are pinned by tag and digest, and Prowler and Checkov by exact version (the `PROWLER_VERSION` and `CHECKOV_VERSION` build args). Dependabot opens a pull request when any of them has a new release.
 
 | Component | Where | Notes |
 |---|---|---|
 | cloudg | `/usr/local/bin/cloudg`, `/usr/local/bin/cloudg-mcp` | installed with the `aws`, `azure` and `gcp` extras |
 | Prowler | `/opt/prowler`, symlinked into `/usr/local/bin` | own venv |
 | Checkov | `/opt/checkov`, symlinked into `/usr/local/bin` | own venv |
-| Trivy | `/usr/local/bin/trivy` | from Aqua's install script |
-| Parliament | system site-packages | used by the IAM linter |
+| Trivy | `/usr/local/bin/trivy` | copied from the pinned `aquasec/trivy` image |
+| Parliament | system site-packages | used by the IAM linter, version from `uv.lock` |
 | Graphviz | system package | not needed by cloudg itself |
 
 Some things are deliberately or incidentally absent, and each one changes how you use the image:
@@ -46,8 +48,8 @@ At run time the container works like this:
 === "Pull"
 
     ```bash
-    docker pull ghcr.io/morpheuslord/cloudg:latest
-    docker tag ghcr.io/morpheuslord/cloudg:latest cloudg:latest
+    docker pull ghcr.io/morpheuslord/cloudg:0.8.0
+    docker tag ghcr.io/morpheuslord/cloudg:0.8.0 cloudg:latest
     ```
 
 === "Build"
@@ -58,7 +60,9 @@ At run time the container works like this:
     docker build -t cloudg:latest .
     ```
 
-Releases are tagged with their version (`ghcr.io/morpheuslord/cloudg:0.6.0`) as well as `latest`. The examples on this page use the local name `cloudg:latest`, which is what `docker compose` builds too.
+Pulling is quicker than building, and you get the exact image the release workflow built. Releases are tagged with their version (`ghcr.io/morpheuslord/cloudg:0.8.0`) as well as `latest`; pin the version tag in anything automated, or the digest if you want to be sure the image never changes under you. The examples on this page use the local name `cloudg:latest`, which is what `docker compose` builds too.
+
+Releases from 0.8.0 on are multi-arch: the same tag pulls a native `linux/arm64` image on Apple silicon, Graviton and other ARM hosts, and `linux/amd64` everywhere else. 0.7.1 and older are amd64 only, so on an ARM host they run under emulation. Building locally also works on an ARM machine; `docker buildx build --platform linux/arm64 .` cross-builds from an x86 host with QEMU, slowly.
 
 A build needs the full source checkout, not just `cloudg/`: the package build force-includes `docs/DOCUMENTATION.md` and `docs/INVENTORY_REFERENCE.md` (the MCP server serves them as `cloudg://docs/...` resources), and hatchling refuses to build without them. The first build takes a while because of the scanner stage; after that, edits to `cloudg/` rebuild in seconds.
 
@@ -66,8 +70,36 @@ Check it:
 
 ```console
 $ docker run --rm cloudg:latest --version
-cloudg, version 0.6.0
+cloudg, version 0.8.0
 ```
+
+## Verify the image
+
+The release workflow signs every image it pushes with [cosign](https://docs.sigstore.dev/cosign/) keyless signing. There is no key to download: the signature is tied to the GitHub Actions identity of `publish.yml` in this repository, and it is recorded in the public Sigstore transparency log. Check it before you run an image somewhere that matters:
+
+```bash
+cosign verify ghcr.io/morpheuslord/cloudg:latest \
+  --certificate-identity-regexp 'https://github.com/morpheuslord/cloudg/.github/workflows/publish.yml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Swap `latest` for the version tag you run. A passing check prints the verified signature as JSON; anything else exits non-zero. Use cosign 3 or newer, which is what the workflow signs with.
+
+Each image also carries an SBOM (every package in it, per platform) and a build provenance attestation (the source commit, the workflow run and the build parameters). Both are attached to the image in the registry:
+
+```bash
+docker buildx imagetools inspect ghcr.io/morpheuslord/cloudg:latest --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/morpheuslord/cloudg:latest --format '{{ json .Provenance }}'
+```
+
+To pin a deployment to the exact image you verified, read its digest and use that instead of the tag:
+
+```bash
+docker buildx imagetools inspect ghcr.io/morpheuslord/cloudg:latest --format '{{ .Manifest.Digest }}'
+docker pull ghcr.io/morpheuslord/cloudg@sha256:<digest from the line above>
+```
+
+Signatures, SBOMs and the full (`mode=max`) provenance exist only for images from 0.8.0 on, when the release workflow started producing them. 0.7.1 has a minimal provenance record and an empty SBOM. `cosign verify` on 0.7.1 or an older tag fails with no signatures found; that is expected, not a sign of tampering.
 
 ## The reports volume
 

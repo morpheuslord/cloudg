@@ -31,8 +31,8 @@ htmlcov/
 .nox/
 
 # ── Package managers ──
+# uv.lock is committed: CI and the Docker image install from it
 poetry.lock
-uv.lock
 
 # ── Claude workspace (never push) ──
 .claude/
@@ -66,4 +66,7 @@ config.yaml
 *.ttl
 *.jsonld
 *.nt
-rag_chunks/.ruff_cache/
+rag_chunks/
+
+# ── Tool caches ──
+.ruff_cache/

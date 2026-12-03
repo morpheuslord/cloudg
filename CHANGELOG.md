@@ -2,6 +2,36 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
+## 0.8.0 (2026-12-03)
+
+What a company's open-source review asks for: log lines a SIEM can read, a findings file for auditors, versioned output files, onboarding templates, and a signed, pinned release pipeline. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==0.8.0"`, or pull `ghcr.io/morpheuslord/cloudg:0.8.0`.
+
+Supply chain:
+
+- The container image is built for `linux/amd64` and `linux/arm64`, signed with cosign in keyless mode, and published with an SBOM and `mode=max` build provenance. `cosign verify` and the SBOM lookup are in the Docker guide. 0.7.1 and older images are amd64 only and unsigned.
+- Everything the image installs is pinned. The Python base image, `aquasec/trivy:0.77.0` and `ghcr.io/astral-sh/uv:0.13.12` are pinned by tag and multi-arch digest, Prowler to 5.53.0 and Checkov to 3.4.14. Trivy is copied from its image instead of piping `install.sh` from Trivy's `main` branch into `sh`. Image labels follow the `org.opencontainers.image.*` keys, with the version and commit filled in at build time.
+- `uv.lock` is committed. The image installs cloudg's dependencies from it with hashes checked (`uv export --frozen`, then `uv pip install --require-hashes`), and CI installs with `uv sync --locked`, so a stale lock fails the build.
+- Every action in every workflow is pinned to a commit SHA, Dependabot watches the uv, GitHub Actions and Docker dependencies weekly, and an OpenSSF Scorecard workflow publishes the project's score. CI tests Python 3.11, 3.12, 3.13 and 3.14.
+
+Added:
+
+- `--log-format json`, a root option (also `log_format` in `config.yaml` or the `CLOUDG_LOG_FORMAT` environment variable), writes each log record to stderr as one line of JSON: `timestamp` in UTC, `level`, `logger`, `message`, the traceback as `exc_info` when there is one, and any fields passed with `extra=`. `--log-file` gets the same lines. When stdout carries JSON as well (`--json`, every `cloudg mcp` command), the banner and progress output are muted so stderr holds log lines only, and a fatal error arrives as an `ERROR` record. `text` stays the default.
+- `findings.csv`, one row per finding for auditors and spreadsheets. `cloudg report --format csv`, `cloudg ingest --format csv`, `cloudg gate --csv FILE` and `csv` in `report.formats` (for `cloudg run` and `CloudGEngine`) write it. The 16 columns are fixed and new ones only ever go at the end; lists are joined with `;`; the file is UTF-8 with a byte order mark so Excel reads accents and CJK text correctly. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel, LibreOffice and Google Sheets show it as text instead of running it. From Python it is `cloudg.renderers.csv_export.CSVExporter`.
+- `"schema_version": "1.0"` as the first key of every JSON object cloudg writes for other programs: `findings.json`, `inventory-<provider>.json`, `inventory-map.json`, `inventory-graph.json`, `inventory-dependencies.json`, `inventory-organization.json`, `asset-map.json`, `compliance-map.json`, `rag_metadata_index.json`, and the output of `cloudg deps --json` and `cloudg gate --json`. `raw-findings.json` is still a bare list and has none. Everything that reads these files back (`cloudg report`, `cloudg gate`, `cloudg map --findings`, `cloudg scan --assets`, `InventoryResult.load()`, the MCP workspace) accepts them with or without the key, reads a newer minor version as is, and logs a warning for a major version it does not know. The rules are under "Versioning of output files" in the inventory reference.
+
+- Three guides under Operate. Corporate networks covers proxies and TLS-inspecting proxies: which variable each SDK and scanner reads (gRPC, and so GCP Cloud Asset Inventory, only reads the lowercase `https_proxy`), and how to mount a company CA into the container. Data handling answers the usual vendor questionnaire: no telemetry from cloudg, what Trivy and Checkov fetch and how to turn that off, and which output files hold sensitive data. Onboarding templates walks through the new `deploy/onboarding/` files.
+- `deploy/onboarding/`: a CloudFormation template for a read-only role (SecurityAudit and ViewOnlyAccess, trusted by GitHub OIDC, ready for a service-managed StackSet), and `az` and `gcloud` scripts that set up Reader and Cloud Asset Viewer access with GitHub workload identity federation.
+
+Fixed:
+
+- Parliament, the IAM policy linter, failed to import with `No module named 'pkg_resources'` in fresh installs and in the published images, so its checks were skipped with a warning. cloudg now requires `setuptools<81`, the last series that ships `pkg_resources`.
+
+Changed:
+
+- `--format all`, the default of `cloudg report` and `cloudg ingest`, now also writes `findings.csv`. `report.formats` does not list `csv` by default, so `cloudg run` writes the same files as before.
+- The README, the PyPI page and the installation guide start from the published packages, `pipx install "cloudg[all]"` and `ghcr.io/morpheuslord/cloudg`, with the source checkout moved to a contributing section. The README shows PyPI, CI, OpenSSF Scorecard and OpenSSF Best Practices badges.
+- SECURITY.md lists 0.8.x as supported and sets response times: an acknowledgement within 3 business days, an assessment within 7, and a fix within 30 days for high and critical reports or 90 days for the rest. Fixes are published as GitHub security advisories, with a CVE through GitHub's CNA when the issue has real impact.
+
 ## 0.7.1 (2026-11-05)
 
 A security release for the publishing pipeline and the dependency floors, and cloudg in CI: a severity gate, SARIF output and a GitHub Action. Upgrade with the extras you use, for example `pip install -U "cloudg[aws,gcp]==0.7.1"`, so pip lifts the dependencies below as well.

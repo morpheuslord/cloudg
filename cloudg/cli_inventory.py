@@ -16,6 +16,7 @@ import click
 
 from cloudg import ui
 from cloudg.cli_helpers import _check_account_scope, _parse_region_flag
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 from cloudg.ui import console
 
 if TYPE_CHECKING:
@@ -207,7 +208,7 @@ def _load_findings(findings_paths: tuple[str, ...]) -> list[Any]:
     for fpath in findings_paths:
         try:
             with open(fpath) as f:
-                data = json.load(f)
+                data = OUTPUT_SCHEMA.read(json.load(f), fpath)
             raw = data if isinstance(data, list) else data.get("findings", [])
             findings.extend(Finding.model_validate(item) for item in raw)
         except (OSError, ValueError) as exc:
@@ -395,7 +396,7 @@ def map_inventory(ctx: click.Context, **kwargs: Any) -> None:
 def _print_json(data: Any) -> None:
     # Straight to stdout: the Rich console goes to stderr with --json, and
     # nothing else may share stdout with the JSON document.
-    click.echo(json.dumps(data, indent=2, default=str))
+    click.echo(json.dumps(OUTPUT_SCHEMA.stamp(data), indent=2, default=str))
 
 
 def _show_asset_deps(graph: Any, kwargs: dict[str, Any]) -> None:

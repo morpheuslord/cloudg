@@ -7,18 +7,17 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import sys
 from pathlib import Path
 from typing import Any
 
 import click
-from rich.logging import RichHandler
 
 from cloudg import __version__, ui
 from cloudg.cli_commands import run
 from cloudg.cli_gate import gate
 from cloudg.cli_helpers import (
+    _collect_inventory,
     _gather_ingest_reports,
     _load_scan_assets,
     _parse_ingest_reports,
@@ -29,26 +28,13 @@ from cloudg.cli_helpers import (
     _show_scan_plan,
 )
 from cloudg.cli_inventory import deps, map_inventory
+from cloudg.log_format import LOG_FORMATS, setup_logging
 from cloudg.mcp.cli import mcp_group
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 from cloudg.ui import console
 
 # Global config reference (set by CLI group)
 _config = None
-
-
-def setup_logging(verbose: bool = False, log_file: str | None = None) -> None:
-    """Configure structured logging with Rich + optional file output."""
-    level = logging.DEBUG if verbose else logging.INFO
-    handlers: list[logging.Handler] = [
-        RichHandler(rich_tracebacks=True, console=console, show_path=verbose)
-    ]
-    if log_file:
-        file_handler = logging.FileHandler(log_file)
-        file_handler.setFormatter(
-            logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
-        )
-        handlers.append(file_handler)
-    logging.basicConfig(level=level, format="%(message)s", datefmt="[%X]", handlers=handlers)
 
 
 class BannerGroup(click.Group):
@@ -82,106 +68,65 @@ def _machine_readable(ctx: click.Context) -> bool:
     return "--json" in args
 
 
+def _route_console(ctx: click.Context, json_logs: bool) -> None:
+    """Keep stdout clean for machine-readable output, and stderr for JSON logs."""
+    if not _machine_readable(ctx):
+        return
+    # stdout carries the MCP stdio protocol or the command's JSON: the
+    # banner, progress and log lines go to stderr instead
+    console.stderr = True
+    ctx.call_on_close(lambda: setattr(console, "stderr", False))
+    if json_logs:
+        # stderr already carries the JSON log lines; the Rich output would
+        # break them, so it is muted (fatal errors still arrive as log lines)
+        console.quiet = True
+        ctx.call_on_close(lambda: setattr(console, "quiet", False))
+
+
 @click.group(cls=BannerGroup)
 @click.version_option(version=__version__, prog_name="cloudg")
 @click.option("-v", "--verbose", is_flag=True, help="Enable debug logging")
 @click.option("-c", "--config", "config_path", default=None, help="Path to config.yaml")
 @click.option("--log-file", default=None, help="Path to log file")
+@click.option(
+    "--log-format",
+    type=click.Choice(LOG_FORMATS, case_sensitive=False),
+    default=None,
+    envvar="CLOUDG_LOG_FORMAT",
+    show_envvar=True,
+    help="Log lines as Rich text on the terminal, or as one JSON object per line on "
+    "stderr (and in --log-file) [default: log_format in config.yaml, else text]",
+)
 @click.pass_context
-def cli(ctx: click.Context, verbose: bool, config_path: str | None, log_file: str | None) -> None:
+def cli(
+    ctx: click.Context,
+    verbose: bool,
+    config_path: str | None,
+    log_file: str | None,
+    log_format: str | None,
+) -> None:
     """☁️  cloudg (cloud graphing): infrastructure mapping and security intelligence."""
     global _config
     from cloudg.config import load_config
 
-    if _machine_readable(ctx):
-        # stdout carries the MCP stdio protocol or the command's JSON: the
-        # banner, progress and log lines go to stderr instead
-        console.stderr = True
-        ctx.call_on_close(lambda: setattr(console, "stderr", False))
-    ui.print_banner(__version__)
+    log_format = log_format.lower() if log_format else None
+    if log_format == "json":
+        # So that warnings about the config file are JSON lines too
+        setup_logging(verbose, log_file, "json")
     _config = load_config(config_path)
     # Expose the loaded config to subcommands defined outside this module
     ctx.obj = _config
+    effective_format = log_format or _config.log_format
+    _route_console(ctx, effective_format == "json")
+    ui.print_banner(__version__)
     effective_verbose = verbose or _config.verbose
     effective_log = log_file or _config.log_file
-    setup_logging(effective_verbose, effective_log)
+    setup_logging(effective_verbose, effective_log, effective_format)
 
 
 # ─────────────────────────────────────────────────────────────────────
 # COLLECT command
 # ─────────────────────────────────────────────────────────────────────
-
-
-def _first_region(regions: list[str]) -> str | None:
-    """The first configured region, or None for ``ALL`` / nothing."""
-    from cloudg.region_discovery import is_all_regions
-
-    if not regions or is_all_regions(regions):
-        return None
-    return regions[0]
-
-
-def _build_collector(
-    provider: str,
-    resolver: Any,
-    *,
-    cfg: Any = None,
-    profile: str | None,
-    region: str | None,
-    subscription_id: str | None,
-    project_id: str | None,
-) -> Any:
-    """Resolve credentials for ``provider`` and return its collector.
-
-    Flags win over the config's auth section (``aws``, ``azure``, ``gcp``
-    in config.yaml), which wins over the environment and default chains.
-    """
-    from cloudg.config import CloudGConfig
-
-    cfg = cfg or CloudGConfig()
-    if provider == "aws":
-        from cloudg.collectors.aws import AsyncAWSCollector
-
-        creds = resolver.resolve_aws(
-            profile=profile,
-            region=region or _first_region(cfg.aws.regions),
-            config=cfg.aws,
-        )
-        return AsyncAWSCollector(
-            session=creds.session, region=creds.region, account_id=creds.account_id
-        )
-    if provider == "azure":
-        from cloudg.collectors.azure import AzureCollector
-
-        creds = resolver.resolve_azure(
-            subscription_id=subscription_id or next(iter(cfg.azure.subscription_ids), None),
-            config=cfg.azure,
-        )
-        return AzureCollector(
-            credential=creds.credential,
-            subscription_id=creds.subscription_id,
-        )
-    if provider == "gcp":
-        from cloudg.collectors.gcp import GCPCollector
-
-        creds = resolver.resolve_gcp(
-            project_id=project_id or next(iter(cfg.gcp.project_ids), None),
-            config=cfg.gcp,
-        )
-        return GCPCollector(project_id=creds.project_id, credentials=creds.credentials)
-    raise click.BadParameter(f"Unknown provider: {provider}")
-
-
-async def _collect_inventory(
-    provider: str, resolver: Any, collector_kwargs: dict[str, Any]
-) -> dict[str, Any]:
-    """Run the provider's collector and return its assets and edges as JSON data."""
-    collector = _build_collector(provider, resolver, **collector_kwargs)
-    assets, edges = await collector.run()
-    return {
-        "assets": [a.model_dump(mode="json") for a in assets],
-        "edges": [e.model_dump(mode="json") for e in edges],
-    }
 
 
 @cli.command()
@@ -248,7 +193,7 @@ def collect(
     # Save results
     inventory_path = output_dir / f"inventory-{provider}.json"
     with open(inventory_path, "w") as f:
-        json.dump(result, f, indent=2, default=str)
+        json.dump(OUTPUT_SCHEMA.stamp(result), f, indent=2, default=str)
 
     ui.stats_table(
         "Collection Summary",
@@ -433,9 +378,9 @@ def _write_raw_findings(findings: list[Any], output_dir: Path) -> Path:
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["html", "json", "svg", "all"]),
+    type=click.Choice(["html", "json", "svg", "csv", "all"]),
     default="all",
-    help="Output format",
+    help="Output format (csv writes findings.csv, one row per finding)",
 )
 @click.option(
     "--overwrite",
@@ -482,7 +427,7 @@ def report(input_file: str, output: str, fmt: str, overwrite: bool) -> None:
         sys.exit(1)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("json", "svg", "html"):
+    for name in _REPORT_WRITERS:
         if fmt in (name, "all"):
             ui.artifact(name.upper(), _REPORT_WRITERS[name](scan_result, graph_data, output_dir))
 
@@ -504,6 +449,12 @@ def _write_report_svg(scan_result: Any, graph_data: Any, output_dir: Path) -> Pa
     return SVGRenderer(output_dir=str(output_dir)).render(scan_result.assets, scan_result.edges)
 
 
+def _write_report_csv(scan_result: Any, graph_data: Any, output_dir: Path) -> Path:
+    from cloudg.renderers.csv_export import CSVExporter
+
+    return CSVExporter(output_dir=str(output_dir)).export(scan_result)
+
+
 def _write_report_html(scan_result: Any, graph_data: Any, output_dir: Path) -> Path:
     from cloudg.renderers.html_report import HTMLReportGenerator
 
@@ -512,8 +463,10 @@ def _write_report_html(scan_result: Any, graph_data: Any, output_dir: Path) -> P
     return generator.generate(scan_result, graph_json=graph_data)
 
 
+# Written in this order by `cloudg report`
 _REPORT_WRITERS = {
     "json": _write_report_json,
+    "csv": _write_report_csv,
     "svg": _write_report_svg,
     "html": _write_report_html,
 }
@@ -594,9 +547,9 @@ def _normalise_and_report_ingest(
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["html", "json", "all"]),
+    type=click.Choice(["html", "json", "csv", "all"]),
     default="all",
-    help="Report format",
+    help="Report format (csv writes findings.csv, one row per finding)",
 )
 def ingest(
     prowler_paths: tuple[str, ...],

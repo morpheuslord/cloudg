@@ -26,7 +26,7 @@ flowchart LR
   C -.-> C1["rag_chunks.jsonl, rag_metadata_index.json"]
   E -.-> E1["prowler/, scoutsuite/"]
   F -.-> F1["ontology.ttl, ontology.jsonld"]
-  H -.-> H1["findings.json, topology.svg, report.html"]
+  H -.-> H1["findings.json, findings.csv, topology.svg, report.html"]
 ```
 Where the files of cloudg run come from, phase by phase
 { .diagram-caption }
@@ -42,10 +42,11 @@ Where the files of cloudg run come from, phase by phase
 | `scoutsuite/<provider>/` | ScoutSuite, when it runs | ScoutSuite's report directory |
 | `ontology.ttl`, `ontology.jsonld` | ontology phase, unless `--no-ontology` or `ontology.enabled: false` | The RDF graph with 64 relation types and the findings ([CloudOntology](../api/cloudontology.md)). One file per `ontology.export_formats` entry; `xml` adds `ontology.rdf`, `nt` adds `ontology.nt` |
 | `findings.json` | render phase | The normalised result: metadata, summary, assets, findings, compliance mappings, edges, D3 graph. Shape below |
+| `findings.csv` | render phase, when `report.formats` lists `csv` (off by default) | One row per finding, for spreadsheets. Columns below |
 | `topology.svg` | render phase | Static topology diagram |
 | `report.html` | render phase | Interactive report: topology, findings table, compliance matrix. The data, Chart.js 4.4.0 and D3 7.9.0 are embedded, so it works offline. With `report.inline_js: false` the page loads the two libraries from `cdn.jsdelivr.net` instead |
 
-Checkov and Trivy write nothing to disk; cloudg reads their stdout. `cloudg run` writes no `raw-findings.json` and no inventory map. The render phase writes the files that `report.formats` lists, all three by default.
+Checkov and Trivy write nothing to disk; cloudg reads their stdout. `cloudg run` writes no `raw-findings.json` and no inventory map. The render phase writes the files that `report.formats` lists: `html`, `json` and `svg` by default, plus `findings.csv` when you add `csv`.
 
 ## cloudg collect
 
@@ -101,6 +102,7 @@ The key-by-key shapes are in [cloudg deps --json](inventory/cloudg-deps-json.md)
 |---|---|---|
 | `raw-findings.json` | every ingest | The parsed findings before normalisation, as a JSON list |
 | `findings.json` | `--format json` or `all` (default) | Normalised findings and compliance mappings. `assets` is empty and `graph` has no nodes, because nothing was collected |
+| `findings.csv` | `--format csv` or `all` | One row per finding. The provider, account, region and resource type columns are empty, since there are no assets to look them up in |
 | `report.html` | `--format html` or `all` | The HTML report for those findings |
 
 ## cloudg report
@@ -108,10 +110,23 @@ The key-by-key shapes are in [cloudg deps --json](inventory/cloudg-deps-json.md)
 | File | Written by | Contents |
 |---|---|---|
 | `findings.json` | `--format json` or `all` (default) | The input's run as it was: metadata, assets, findings, compliance, edges and graph. A `raw-findings.json` input is normalised first |
+| `findings.csv` | `--format csv` or `all` | One row per finding of the input |
 | `topology.svg` | `--format svg` or `all` | Diagram of the input's assets |
 | `report.html` | `--format html` or `all` | The HTML report |
 
 `cloudg report` will not write `findings.json` over its own input. With the default `-o ./reports`, running it on `./reports/findings.json` stops with exit status 1 and asks for another `-o`, `--format html` or `svg`, or `--overwrite`.
+
+## cloudg gate
+
+`cloudg gate` writes only the files you name:
+
+| File | Written by | Contents |
+|---|---|---|
+| `--sarif FILE` | `cloudg gate --sarif` | SARIF 2.1.0 for GitHub code scanning |
+| `--csv FILE` | `cloudg gate --csv` | The same rows as `findings.csv`, suppressed findings included |
+| `--summary FILE` | `cloudg gate --summary` | A Markdown summary, appended to the file |
+
+`--json` prints the verdict on stdout instead of writing a file.
 
 ## cloudg mcp
 
@@ -129,7 +144,7 @@ The key-by-key shapes are in [cloudg deps --json](inventory/cloudg-deps-json.md)
 
 The tools refuse paths that escape the output directory. `cloudg mcp config` prints client configuration to stdout and writes no file.
 
-The global option `cloudg --log-file PATH <command>` (or `log_file` in `config.yaml`) also writes the log to that file, for any command.
+The global option `cloudg --log-file PATH <command>` (or `log_file` in `config.yaml`) also writes the log to that file, for any command. With `--log-format json` the file gets one JSON object per line, the same lines that go to stderr.
 
 ## findings.json
 
@@ -137,6 +152,7 @@ The global option `cloudg --log-file PATH <command>` (or `log_file` in `config.y
 
 ```json title="reports/findings.json"
 {
+  "schema_version": "1.0",
   "metadata": {
     "scan_id": "a4925291-f41e-4ae8-8dee-d282ec7677a2",
     "provider": null,
@@ -217,6 +233,7 @@ The global option `cloudg --log-file PATH <command>` (or `log_file` in `config.y
 
 | Key | Notes |
 |---|---|
+| `schema_version` | Format version of the file, `"1.0"`. See [versioning](#versioning-of-output-files) below |
 | `metadata` | Run identity. The timestamps are ISO 8601 strings, like the ones on assets and findings, and an unset `completed_at` is `null`. The CLI and the engine leave `provider`, `account_id` and `region` at `null` |
 | `summary` | Counts. `total_edges` counts the entries in `edges` |
 | `assets` | `CloudAsset` in JSON mode, without `raw_data`, with the computed `display_id` (ARN, else id). Fields: [CloudAsset](inventory/cloudasset.md) |
@@ -233,6 +250,7 @@ The map `cloudg map` writes, and `cloudg deps` and the MCP workspace read. The s
 
 ```json title="reports/inventory-map.json"
 {
+  "schema_version": "1.0",
   "summary": {
     "total_assets": 2,
     "total_edges": 2,
@@ -286,6 +304,45 @@ The map `cloudg map` writes, and `cloudg deps` and the MCP workspace read. The s
 | `throttling` | Only when a cloud API throttled the run: the full throttling report of the run |
 
 `edges` here and `links` in `inventory-graph.json` differ in length whenever parallel rules were merged for the graph. Count edges in this file. For every field of every structure, see the [inventory reference](inventory/inventory-map-json.md).
+
+## findings.csv
+
+The CSV export is for people who audit in a spreadsheet. `cloudg report --format csv`, `cloudg ingest --format csv`, `cloudg gate --csv FILE` and `csv` in `report.formats` write it. There is one row per finding, suppressed ones included, in the order of `findings.json` (worst first):
+
+| Column | Value |
+|---|---|
+| `id` | The finding's id, as in `findings.json` |
+| `severity` | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `INFO` |
+| `risk_score` | 0 to 10, from the severity and the CVSS score when there is one |
+| `status` | `open`, or `suppressed` |
+| `title` | The finding's title |
+| `provider`, `account_id`, `region`, `resource_type` | From the asset the finding points at, matched on id and then ARN. Empty when the run has no such asset, as after `cloudg ingest` |
+| `resource_id`, `resource_arn` | The resource the finding is about |
+| `scanners` | The tools that reported it, `;`-separated; a finding merged across scanners lists each one |
+| `check_id` | The scanner's check, such as `s3_bucket_public_access` or `CKV_AWS_18`. Prowler's per-resource ids are cut back to the check name, and a finding with no check id gets a slug of its title |
+| `compliance_frameworks` | `;`-separated, for example `CIS;PCI-DSS` |
+| `remediation` | The scanner's advice, empty when it gave none |
+| `detected_at` | When the scanner reported it, ISO 8601 |
+
+Columns are never renamed or reordered; new ones are added at the end. The file is UTF-8 with a byte order mark, which Excel needs to show accents and non-Latin text correctly, and uses CRLF line endings. Cells with commas, quotes or line breaks are quoted the usual CSV way. A cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so that Excel, LibreOffice and Google Sheets show it as text instead of running it as a formula. A title such as `=HYPERLINK("http://...")` from a scanned resource therefore arrives as `'=HYPERLINK("http://...")`.
+
+Read it back in Python with the BOM taken care of:
+
+```python
+import csv
+
+with open("reports/findings.csv", encoding="utf-8-sig", newline="") as fh:
+    for row in csv.DictReader(fh):
+        print(row["severity"], row["check_id"], row["resource_arn"])
+```
+
+## Versioning of output files
+
+`findings.json`, the inventory files, `asset-map.json`, `compliance-map.json`, `rag_metadata_index.json`, `inventory-<provider>.json` and the JSON that `cloudg deps --json` and `cloudg gate --json` print all start with `"schema_version": "1.0"`. Files from 0.7.1 and earlier have no such key and are still read.
+
+A new field or a new enum value (an asset type, an edge type) raises the minor version, to `1.1` and so on. Removing or renaming a field, or changing its type or meaning, raises the major version. When you read these files, ignore keys you don't know and check only the major number. cloudg does the same with its own files: an unknown major version is logged as a warning and the file is read anyway.
+
+`raw-findings.json` stays a bare list without the key, because turning it into an object would break the scripts that read it now. SARIF, Terraform JSON, GraphML and `topology-cytoscape.json` keep the formats of the tools they are made for. The full rules are in the [inventory reference](inventory/stability-and-compatibility.md#221-versioning-of-output-files).
 
 ## Related
 

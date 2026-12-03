@@ -86,6 +86,9 @@ Global options go before the subcommand: `cloudg -v -c my-config.yaml run ...`
 | `-v, --verbose` | debug logging |
 | `-c, --config PATH` | path to `config.yaml` |
 | `--log-file PATH` | also write logs to a file |
+| `--log-format text\|json` | `json` writes each log record as one JSON object per line on stderr and in `--log-file`; also `CLOUDG_LOG_FORMAT` or `log_format` in `config.yaml` (default `text`) |
+
+With `--log-format json`, a line looks like `{"timestamp": "2026-12-03T13:45:17.887Z", "level": "INFO", "logger": "cloudg.renderers.csv_export", "message": "Exported findings CSV to out/findings.csv"}`, with `exc_info` added when there is a traceback and any `extra=` fields after it. The banner and progress output stay on stdout. When stdout carries JSON too (`--json`, `cloudg mcp`), they are muted, and a fatal error comes as an `ERROR` line.
 
 ### cloudg run
 
@@ -257,7 +260,7 @@ cloudg ingest \
 | `--scoutsuite` | the `scoutsuite_results_*.js` file, or the `--report-dir` directory |
 | `--checkov` | a `checkov --output json` file (or `results_json.json`), or a directory containing it |
 | `--trivy` | a `trivy image` or `trivy fs` JSON file, or a directory of them |
-| `--format` | `html`, `json` or `all` (default) |
+| `--format` | `html`, `json`, `csv` or `all` (default) |
 | `-o, --output` | output directory |
 
 Every input flag is repeatable and any combination or subset of tools works: one tool alone, or all four together. See [Input requirements](#input-requirements) for the exact formats.
@@ -270,7 +273,7 @@ Re-render reports from a previous run's `findings.json`. No cloud, no scanners.
 cloudg report -i ./reports/findings.json --format html
 ```
 
-`--format` takes `html`, `json`, `svg` or `all`. The run is restored as written: metadata, assets, findings, compliance results, edges and graph. A `raw-findings.json` from `cloudg scan` or `cloudg ingest` is normalised first. The command refuses to write `findings.json` over its own input (exit status 1); pick another `-o`, render `--format html` or `svg` only, or pass `--overwrite`.
+`--format` takes `html`, `json`, `csv`, `svg` or `all`; `csv` writes `findings.csv`, one row per finding (columns under [Output contract](#output-contract)). The run is restored as written: metadata, assets, findings, compliance results, edges and graph. A `raw-findings.json` from `cloudg scan` or `cloudg ingest` is normalised first. The command refuses to write `findings.json` over its own input (exit status 1); pick another `-o`, render `--format html` or `svg` only, or pass `--overwrite`.
 
 ### cloudg gate
 
@@ -281,7 +284,7 @@ cloudg gate -i ./reports --fail-on high
 cloudg gate -i ./reports --fail-on critical --min-assets 1 --sarif ./reports/cloudg.sarif --summary "$GITHUB_STEP_SUMMARY"
 ```
 
-`--fail-on` takes `critical`, `high` (the default), `medium`, `low`, `info` or `never`. Suppressed findings never count. The gate fails when more than `--max` findings (0 by default) are at the threshold or above, or when fewer than `--min-assets` assets were collected, and then exits with status 4. A missing or unreadable input exits 1. `--sarif` writes SARIF 2.1.0 for GitHub code scanning, with one rule per scanner check and a stable location per cloud resource; `--summary` appends a Markdown summary to a file; `--json` prints the verdict on stdout and sends the tables to stderr.
+`--fail-on` takes `critical`, `high` (the default), `medium`, `low`, `info` or `never`. Suppressed findings never count. The gate fails when more than `--max` findings (0 by default) are at the threshold or above, or when fewer than `--min-assets` assets were collected, and then exits with status 4. A missing or unreadable input exits 1. `--sarif` writes SARIF 2.1.0 for GitHub code scanning, with one rule per scanner check and a stable location per cloud resource; `--summary` appends a Markdown summary to a file; `--csv` writes every finding, suppressed ones included, to a CSV file with the `findings.csv` columns; `--json` prints the verdict on stdout and sends the tables to stderr.
 
 The repository root is also a GitHub Action that runs `cloudg run` and this gate, uploads the SARIF and keeps the reports as an artifact:
 
@@ -290,7 +293,7 @@ The repository root is also a GitHub Action that runs `cloudg run` and this gate
   with:
     role-to-assume: arn:aws:iam::123456789012:role/cloudg-github
     aws-region: us-east-1
-- uses: morpheuslord/cloudg@v0.7.1
+- uses: morpheuslord/cloudg@v0.8.0
   with:
     provider: aws
     fail-on: critical
@@ -367,6 +370,7 @@ All commands write into the output directory (`./reports` by default).
 |---|---|
 | `report.html` | interactive report: D3 topology, findings table, compliance matrix. Self-contained, with Chart.js and D3 embedded, so it works offline (`report.inline_js: false` loads them from a CDN instead). |
 | `findings.json` | the machine-readable result, structure below |
+| `findings.csv` | one row per finding for spreadsheets (`--format csv`, or `csv` in `report.formats`), columns below |
 | `raw-findings.json` | pre-normalisation findings (from `scan` and `ingest`) |
 | `topology.svg`, `topology.graphml` | the graph as a picture and as GraphML; `topology-cytoscape.json` too with `graph.export_cytoscape: true` |
 | `ontology.ttl`, `ontology.jsonld` | RDF ontology, 64 inferred relation types, SPARQL-queryable |
@@ -379,10 +383,13 @@ All commands write into the output directory (`./reports` by default).
 
 The inventory files are specified field by field in the [inventory reference](https://github.com/morpheuslord/cloudg/blob/main/docs/INVENTORY_REFERENCE.md).
 
+Every JSON object in this list, plus `inventory-<provider>.json` and the output of `cloudg deps --json` and `cloudg gate --json`, starts with `"schema_version": "1.0"`. `raw-findings.json` stays a bare list without it. A new field or enum value raises the minor number; removing or renaming a field, or changing its type or meaning, raises the major one. Readers should ignore keys they don't know and look only at the major number. cloudg reads its own files that way: files from 0.7.1 and earlier, which have no version, load as before, and an unknown major version is logged as a warning. The details are in section 22.1 of the [inventory reference](https://github.com/morpheuslord/cloudg/blob/main/docs/INVENTORY_REFERENCE.md#221-versioning-of-output-files).
+
 `findings.json` has this shape:
 
 ```json
 {
+  "schema_version": "1.0",
   "metadata": {
     "scan_id": "uuid",
     "provider": "AWS",
@@ -407,6 +414,8 @@ The inventory files are specified field by field in the [inventory reference](ht
 ```
 
 `assets`, `findings`, `compliance` and `edges` are lists of the models below, serialised with Pydantic's JSON mode. The timestamps are ISO 8601, and an unset `completed_at` is `null`. `graph` is D3 force-layout data. `cloudg report -i` accepts this same file back and restores all of it, so the format round-trips.
+
+`findings.csv` has one row per finding and these columns, in this order: `id`, `severity`, `risk_score`, `status` (`open` or `suppressed`), `title`, `provider`, `account_id`, `region`, `resource_id`, `resource_arn`, `resource_type`, `scanners`, `check_id`, `compliance_frameworks`, `remediation`, `detected_at`. Provider, account, region and resource type come from the matching asset and are empty after `cloudg ingest`. `scanners` and `compliance_frameworks` are joined with `;`. The file is UTF-8 with a byte order mark so Excel opens it correctly, and any cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet shows it as text and never runs it as a formula.
 
 ## Data models
 
@@ -584,7 +593,7 @@ terraform:
   output_dir: ./reports/terraform   # this value or unset: terraform/ under -o
 
 report:
-  formats: [html, json, svg]
+  formats: [html, json, svg]    # add csv for findings.csv
   inline_js: true               # air-gapped friendly
 
 rulesets:
@@ -617,6 +626,7 @@ ratelimit:                      # cloud API throttling resilience (0.6.0)
   live_caller_window_seconds: 3600
   live_operation_timeout_seconds: 3600  # cancel a live collection after this (null: no limit)
 
+log_format: text                # or json: one JSON object per log line on stderr
 concurrency_limit: 5
 ```
 

@@ -58,7 +58,7 @@ Each section is its own pydantic model in `cloudg.config`. You can import them t
 | `rulesets` | `RulesetConfig` | the YAML rules directory used by the normaliser |
 | `ratelimit` | `RateLimitConfig` | throttling: per-provider `ProviderRateLimitConfig`, per-service `ServiceRateLimitConfig`, live-run guard |
 
-Three plain fields sit at the top level too: `log_file` and `verbose` (read by the CLI only) and `concurrency_limit` (1 to 50, default 5). It bounds the number of collection units running at once: one AWS account in one region, one Azure subscription, or one GCP project or organization. All providers share the limit, and it applies to `cloudg run`, `cloudg map`, `collect()` and `map_inventory()` alike. API call rates are set separately, under `ratelimit`.
+Four plain fields sit at the top level too: `log_file`, `log_format` (`text` or `json`) and `verbose`, which only the CLI reads, and `concurrency_limit` (1 to 50, default 5). It bounds the number of collection units running at once: one AWS account in one region, one Azure subscription, or one GCP project or organization. All providers share the limit, and it applies to `cloudg run`, `cloudg map`, `collect()` and `map_inventory()` alike. API call rates are set separately, under `ratelimit`.
 
 The old single-provider form still works. `CloudGConfig(provider="azure")` sets `providers` to `["azure"]`, as long as `providers` was left at its default. `provider` itself is excluded from `model_dump()`.
 

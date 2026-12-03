@@ -12,6 +12,7 @@ from rich.markup import escape
 
 from cloudg import ui
 from cloudg.gate import EXIT_GATE_FAILED, THRESHOLD_CHOICES, GateResult, evaluate_gate
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 _CONSOLE_TOP = 25
 
@@ -51,13 +52,19 @@ def _show(gate: GateResult) -> None:
         ui.fail(f"Gate failed: {escape(gate.reason)}")
 
 
-def _write_extras(
-    scan_result: Any, gate: GateResult, sarif: str | None, summary: str | None
-) -> None:
+def _write_extras(scan_result: Any, gate: GateResult, opts: dict[str, Any]) -> None:
+    """Write the files asked for with --sarif, --csv and --summary."""
+    sarif, csv_path, summary = opts["sarif"], opts["csv_path"], opts["summary"]
     if sarif:
         from cloudg.renderers.sarif import write_sarif
 
         ui.artifact("SARIF", write_sarif(scan_result, sarif))
+    if csv_path:
+        from cloudg.renderers.csv_export import CSVExporter
+
+        target = Path(csv_path)
+        exporter = CSVExporter(output_dir=str(target.parent))
+        ui.artifact("CSV", exporter.export(scan_result, filename=target.name))
     if summary:
         from cloudg.gate import summary_markdown
 
@@ -100,22 +107,19 @@ def _write_extras(
 )
 @click.option("--sarif", default=None, help="Also write the findings as SARIF 2.1.0 to this file")
 @click.option(
+    "--csv",
+    "csv_path",
+    default=None,
+    help="Also write the findings as CSV, one row per finding, to this file",
+)
+@click.option(
     "--summary",
     default=None,
     help="Append a Markdown summary to this file (for example $GITHUB_STEP_SUMMARY)",
 )
 @click.option("--json", "as_json", is_flag=True, help="Print the verdict as JSON on stdout")
 @click.pass_context
-def gate(
-    ctx: click.Context,
-    input_file: str,
-    fail_on: str,
-    max_blocking: int,
-    min_assets: int,
-    sarif: str | None,
-    summary: str | None,
-    as_json: bool,
-) -> None:
+def gate(ctx: click.Context, **opts: Any) -> None:
     """Fail a CI job on findings at or above a severity.
 
     Reads a findings.json, counts the findings at --fail-on or above
@@ -126,15 +130,16 @@ def gate(
     \b
         cloudg gate -i reports --fail-on high
         cloudg gate -i reports --fail-on critical --min-assets 1 --sarif reports/cloudg.sarif
+        cloudg gate -i reports --fail-on never --csv reports/findings.csv
     """
     ui.section("Security Gate")
-    input_path = _resolve_input(Path(input_file))
+    input_path = _resolve_input(Path(opts["input_file"]))
     scan_result = _load(ctx, input_path)
-    verdict = evaluate_gate(scan_result, fail_on, max_blocking, min_assets)
+    verdict = evaluate_gate(scan_result, opts["fail_on"], opts["max_blocking"], opts["min_assets"])
 
     _show(verdict)
-    _write_extras(scan_result, verdict, sarif, summary)
-    if as_json:
-        click.echo(json.dumps(verdict.to_dict(), indent=2))
+    _write_extras(scan_result, verdict, opts)
+    if opts["as_json"]:
+        click.echo(json.dumps(OUTPUT_SCHEMA.stamp(verdict.to_dict()), indent=2))
     if not verdict.passed:
         ctx.exit(EXIT_GATE_FAILED)

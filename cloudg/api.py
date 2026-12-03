@@ -378,7 +378,7 @@ class CloudGEngine(ScannerRunsMixin):
         """Run the cloudg pipeline on existing scanner outputs.
 
         Needs no cloud access and no scanner binaries. Phases: ingest,
-        normalise, reports (JSON and HTML, as ``report.formats`` allows;
+        normalise, reports (JSON, CSV and HTML, as ``report.formats`` allows;
         written to ``report.output_dir`` when ``output_dir`` is None).
         Collection does not run, so
         graph/ontology/Terraform outputs that need live assets are empty;
@@ -450,6 +450,11 @@ class CloudGEngine(ScannerRunsMixin):
 
                 exporter = JSONExporter(output_dir=str(out))
                 report_paths["json"] = Path(exporter.export(scan_result, graph_json=graph_json))
+
+            if "csv" in formats:
+                from cloudg.renderers.csv_export import CSVExporter
+
+                report_paths["csv"] = CSVExporter(output_dir=str(out)).export(scan_result)
 
             if "html" in formats:
                 from cloudg.renderers.html_report import HTMLReportGenerator

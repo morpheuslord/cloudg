@@ -85,7 +85,7 @@ $ cloudg gate -i reports --fail-on critical --max 1 --json 2>/dev/null
 }
 ```
 
-`total_findings` and `counts` leave out suppressed findings. `reason` is empty when the gate passed.
+`total_findings` and `counts` leave out suppressed findings. `reason` is empty when the gate passed. The document starts with `"schema_version": "1.0"` (left out above); a script should check the major number and ignore keys it doesn't know, as described under [versioning](../reference/output-files.md#versioning-of-output-files).
 
 ### SARIF
 
@@ -94,6 +94,14 @@ $ cloudg gate -i reports --fail-on critical --max 1 --json 2>/dev/null
 Each scanner check becomes one rule (`prowler/ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22`, `checkov/CKV_AWS_18`), so every resource that fails the same check sits under one rule. A Prowler finding Id names a single resource, so the check name inside it is used, the same one the normaliser deduplicates on. Findings without a check ID get a rule named after their title. The rule's `security-severity` follows the cloudg severity (9.5 critical, 8.0 high, 5.5 medium, 3.0 low), and code scanning uses it to rank the alerts.
 
 Suppressed findings stay in the file, marked with an external suppression, so code scanning closes their alerts instead of forgetting them. A partial fingerprint built from the rule and the resource keeps one alert per resource across runs.
+
+### CSV
+
+`--csv FILE` writes every finding to a CSV file, one row each, for an auditor or a spreadsheet. Suppressed findings are in it too, with `status` set to `suppressed`. It holds the same columns as the `findings.csv` that `cloudg report --format csv` writes, listed under [findings.csv](../reference/output-files.md#findingscsv), and cells that a spreadsheet would run as a formula get a leading `'`. Parent directories are created.
+
+```bash
+cloudg gate -i reports --fail-on high --csv reports/gate-findings.csv
+```
 
 ### Job summary
 

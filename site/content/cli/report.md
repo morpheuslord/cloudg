@@ -1,9 +1,9 @@
 ---
-description: Re-renders the HTML, JSON and SVG reports from a findings.json you already have. No cloud access and no scanners.
+description: Re-renders the HTML, JSON, CSV and SVG reports from a findings.json you already have. No cloud access and no scanners.
 command: report
 ---
 
-Re-renders the HTML, JSON and SVG reports from a `findings.json` you already have. No cloud access and no scanners.
+Re-renders the HTML, JSON, CSV and SVG reports from a `findings.json` you already have. No cloud access and no scanners.
 { .lede }
 
 Use `cloudg report` after upgrading cloudg to get the newer HTML template, or to rebuild one format you skipped. It also turns a `raw-findings.json` into reports.
@@ -29,7 +29,7 @@ Nothing is normalised again, so the output matches the input. On a report built 
 
 A `raw-findings.json` is a bare JSON list of findings from before normalisation. `cloudg report` normalises it first (deduplication, scoring, compliance mapping, with the rulesets from `rulesets.rules_dir`), as `cloudg ingest` does. Any other JSON stops the command with "Could not read the input" and exit status 1.
 
-The formats `--format` names are rendered: `json`, `svg`, `html`, or `all` (the default). The output goes to `-o/--output`, `./reports` unless you say otherwise. `report.html` embeds Chart.js and D3 unless `report.inline_js` is `false` in the config.
+The formats `--format` names are rendered: `json`, `csv`, `svg`, `html`, or `all` (the default). `csv` writes `findings.csv`, one row per finding, with cells that a spreadsheet would run as formulas made safe; its columns are listed under [findings.csv](../reference/output-files.md#findingscsv). The output goes to `-o/--output`, `./reports` unless you say otherwise. `report.html` embeds Chart.js and D3 unless `report.inline_js` is `false` in the config.
 
 ### Writing over the input
 
@@ -44,7 +44,7 @@ $ cloudg report -i ./reports/findings.json
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Write to another directory, render only `--format html` or `--format svg`, or pass `--overwrite` when replacing the file is what you want:
+Write to another directory, render only `--format html`, `csv` or `svg`, or pass `--overwrite` when replacing the file is what you want:
 
 ```bash
 cloudg report -i ./reports/findings.json -o ./reports/rerendered
@@ -56,6 +56,7 @@ A successful run prints one line per file:
 $ cloudg report -i ./reports/findings.json -o rep
 ─────────────────────────── Report Generation ───────────────────────────
   ✓ JSON: rep/findings.json
+  ✓ CSV: rep/findings.csv
   ✓ SVG: rep/topology.svg
   ✓ HTML: rep/report.html
 ```
@@ -68,6 +69,12 @@ Rebuild only the HTML report, for example after upgrading cloudg:
 
 ```bash
 cloudg report -i ./reports/findings.json --format html -o ./reports/html
+```
+
+Hand the findings of a past run to an auditor as a spreadsheet:
+
+```bash
+cloudg report -i ./reports/2026-10-01/findings.json --format csv -o ./audit/2026-10-01
 ```
 
 Rebuild every format into a new folder:
@@ -93,6 +100,7 @@ cloudg report -i ./reports/raw-findings.json -o ./reports/scan-report
 | File | Written when | Contents |
 |---|---|---|
 | `findings.json` | `--format json` or `all` | The restored result (or the normalised one, from raw findings) |
+| `findings.csv` | `--format csv` or `all` | One row per finding, for Excel and other spreadsheets |
 | `topology.svg` | `--format svg` or `all` | Picture of the assets and their edges |
 | `report.html` | `--format html` or `all` | Interactive report with findings, topology and compliance |
 

@@ -15,6 +15,7 @@ from cloudg.mcp.core import InvalidArgumentsError
 from cloudg.mcp.state.base import DATASET_KINDS
 from cloudg.mcp.state.dataset import Dataset
 from cloudg.schema.models import CloudAsset, ComplianceResult, EdgeType, Finding, NetworkEdge
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 logger = logging.getLogger("cloudg.mcp")
 
@@ -298,6 +299,7 @@ def _load_json_dataset(path: Path, name: str, kind: str) -> Dataset:
         data = {"findings": data}
     if not isinstance(data, dict):
         raise InvalidArgumentsError(f"{path} does not hold a JSON object or list.")
+    data = OUTPUT_SCHEMA.read(data, path.name)
     parsed = _parse_json_payload(data, path)
     meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     return Dataset(

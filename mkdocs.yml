@@ -64,9 +64,12 @@ nav:
           - Sample report: sample-report.md
       - Operate:
           - Authentication: guides/authentication.md
+          - Onboarding templates: guides/onboarding.md
           - Rate limits and throttling: guides/rate-limits.md
           - Docker: guides/docker.md
+          - Corporate networks: guides/corporate-networks.md
           - CI and automation: guides/ci-automation.md
+          - Data handling: guides/data-handling.md
           - Python recipes: guides/python-recipes.md
   - Examples:
       - examples/index.md
