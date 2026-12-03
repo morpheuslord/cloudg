@@ -52,6 +52,12 @@ GitHub's CNA, so the advisory also shows up in Dependabot alerts and the OSV
 database that pip-audit reads. Reporters are credited in the advisory unless
 they would rather not be.
 
+## Published advisories
+
+Fixed issues are listed, with the releases they affect and what to do
+before upgrading, on the
+[security advisories page](https://morpheuslord.github.io/cloudg/security-advisories/).
+
 ## Verifying releases
 
 Releases are built and published by the `publish.yml` workflow in this
