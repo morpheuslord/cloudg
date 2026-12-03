@@ -9,10 +9,11 @@ import shutil
 import subprocess  # nosec B404 - runs the wrapped scanner CLIs with argv lists, never a shell
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
-from cloudg.exceptions import ReportParseError, ScannerExecutionError
+from cloudg.exceptions import ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,24 @@ def _compliance_frameworks(finding_data: dict[str, Any]) -> list[str]:
     return frameworks
 
 
+class ScoutSuiteSettings(TypedDict, total=False):
+    """Keyword-only settings of :class:`ScoutSuiteScanner` (all optional).
+
+    ``timeout_seconds`` is how long ScoutSuite may run (default 3600).
+    ``env`` adds environment variables (for example resolved AWS
+    credentials) to the process. ``regions`` limits an AWS scan
+    (``--regions``); None, empty or ["ALL"] scans every region, and a
+    ``--regions`` in ``extra_args`` wins. ``strict`` raises a
+    :class:`~cloudg.exceptions.ScannerError` on the first failure instead
+    of recording it (default False).
+    """
+
+    timeout_seconds: int
+    env: dict[str, str] | None
+    regions: list[str] | None
+    strict: bool
+
+
 class ScoutSuiteScanner(ScannerErrorLog):
     """Wraps ScoutSuite CLI: runs `scout` and parses the results JS file.
 
@@ -65,26 +84,32 @@ class ScoutSuiteScanner(ScannerErrorLog):
         profile: str | None = None,
         report_dir: str | None = None,
         extra_args: list[str] | None = None,
-        timeout_seconds: int = 3600,
-        env: dict[str, str] | None = None,
-        regions: list[str] | None = None,
-        strict: bool = False,
+        **settings: Unpack[ScoutSuiteSettings],
     ) -> None:
-        """``timeout_seconds`` is how long ScoutSuite may run; ``env`` adds
-        environment variables (for example resolved AWS credentials) to the
-        process. ``regions`` limits an AWS scan (``--regions``); None, empty
-        or ["ALL"] scans every region, and a ``--regions`` in ``extra_args``
-        wins."""
+        """Set up a ScoutSuite run. ``report_dir`` defaults to a fresh temp
+        directory and ``extra_args`` are appended to the ``scout`` command.
+        The other settings are keyword-only, see :class:`ScoutSuiteSettings`.
+
+        Raises:
+            TypeError: an unknown setting is passed.
+        """
+        unknown = set(settings) - ScoutSuiteSettings.__optional_keys__
+        if unknown:
+            raise TypeError(
+                f"ScoutSuiteScanner got unexpected settings: {', '.join(sorted(unknown))}"
+            )
         self._provider = provider
         self._profile = profile
         self._report_dir = report_dir or tempfile.mkdtemp(prefix="scoutsuite_")
         self._extra_args = extra_args or []
-        self._timeout_seconds = timeout_seconds
-        self._env = dict(env or {})
+        self._timeout_seconds = settings.get("timeout_seconds", 3600)
+        self._env = dict(settings.get("env") or {})
         self._regions = [
-            r for r in (regions or []) if r and r.strip() and r.strip().upper() != "ALL"
+            r
+            for r in (settings.get("regions") or [])
+            if r and r.strip() and r.strip().upper() != "ALL"
         ]
-        self._init_errors(strict)
+        self._init_errors(bool(settings.get("strict", False)))
 
     def _build_env(self) -> dict[str, str] | None:
         """Process environment: the parent's plus ``env`` (None when unchanged)."""
@@ -162,31 +187,28 @@ class ScoutSuiteScanner(ScannerErrorLog):
         return self._parse_output()
 
     @classmethod
-    def parse_report(cls, path: str, *, strict: bool = False) -> list[Finding]:
+    def parse_report(
+        cls, path: str, *, strict: bool = False, walk: ReportWalk | None = None
+    ) -> list[Finding]:
         """Parse existing ScoutSuite results without running ScoutSuite.
 
         Accepts the ``scoutsuite_results_*.js`` file itself or a report
-        directory that is searched recursively for it (ScoutSuite's
-        ``--report-dir`` output directory works as-is). With ``strict=True``
-        an unreadable or malformed file raises
+        directory that is searched for it with ``walk`` (see
+        :class:`~cloudg.scanners.walk.ReportWalk`; symlinks are skipped).
+        ScoutSuite's ``--report-dir`` output directory works as-is. With
+        ``strict=True`` an unreadable or malformed file raises
         :class:`~cloudg.exceptions.ReportParseError` instead of being skipped.
         """
-        p = Path(path)
-        if p.is_dir():
-            files = list(p.rglob("scoutsuite_results*.js"))
-            if not files:
-                if strict:
-                    raise ReportParseError("scoutsuite", "no results file found", path=str(path))
-                logger.warning("No ScoutSuite results found in %s", path)
-        else:
-            files = [p]
+        files = cls._report_files(path, "scoutsuite_results*.js", strict=strict, walk=walk)
         return cls._report_reader(strict)._parse_files(files)
 
     def _parse_output(self) -> list[Finding]:
         """Parse ScoutSuite results JS file."""
         report_dir = Path(self._report_dir)
         # ScoutSuite outputs: scoutsuite-results/scoutsuite_results*.js
-        results_files = list(report_dir.rglob("scoutsuite_results*.js"))
+        results_files = ReportWalk.for_cli().collect(
+            report_dir, "scoutsuite_results*.js", scanner=self.scanner_name
+        )
 
         if not results_files:
             logger.warning("No ScoutSuite results found in %s", self._report_dir)
@@ -214,7 +236,7 @@ class ScoutSuiteScanner(ScannerErrorLog):
                 data = json.loads(match.group(1))
                 findings.extend(self._extract_findings(data))
 
-            except (json.JSONDecodeError, OSError) as exc:
+            except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
                 logger.warning("Failed to parse ScoutSuite results: %s", exc)
                 self._bad_output(f"could not parse: {exc}", path=str(results_file))
 

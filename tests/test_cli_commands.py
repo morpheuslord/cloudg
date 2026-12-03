@@ -341,7 +341,7 @@ class TestCollectCredentials:
         )
 
     def test_aws_uses_config_auth_and_region(self):
-        from cloudg.cli import _build_collector
+        from cloudg.cli_helpers import _build_collector
 
         resolver, cfg = _FakeResolver(), self._cfg()
         _build_collector(
@@ -359,7 +359,7 @@ class TestCollectCredentials:
         assert call["region"] == "eu-west-1"
 
     def test_flags_win_over_config(self):
-        from cloudg.cli import _build_collector
+        from cloudg.cli_helpers import _build_collector
 
         resolver, cfg = _FakeResolver(), self._cfg()
         _build_collector(
@@ -375,7 +375,7 @@ class TestCollectCredentials:
         assert resolver.calls["aws"]["region"] == "us-west-2"
 
     def test_azure_and_gcp_use_config(self):
-        from cloudg.cli import _build_collector
+        from cloudg.cli_helpers import _build_collector
 
         resolver, cfg = _FakeResolver(), self._cfg()
         kwargs = {"cfg": cfg, "profile": None, "region": None}

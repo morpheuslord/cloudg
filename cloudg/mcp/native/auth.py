@@ -195,6 +195,9 @@ class TokenAuth:
     def add(self, token: str, value: Principal | str | Iterable[str]) -> None:
         if not token:
             raise ValueError("Empty auth token")
+        if any(ch.isspace() for ch in token):
+            # an Authorization header cannot carry it, so it could never match
+            raise ValueError("Auth token contains whitespace; use a token without spaces")
         if isinstance(value, Principal):
             principal = value
         else:
@@ -204,6 +207,11 @@ class TokenAuth:
 
     def __bool__(self) -> bool:
         return bool(self._entries)
+
+    @property
+    def enforced(self) -> bool:
+        """True when a request without a valid token is turned away."""
+        return bool(self._entries) and self.required
 
     def __len__(self) -> int:
         return len(self._entries)

@@ -540,7 +540,7 @@ output can be piped.
 | `--read-only` | off | | Drop tools that have the `write_fs`, `cloud_access` or `exec` capability or are annotated destructive. Loading datasets and other in-memory changes stay available, except `unload_dataset`, which is annotated destructive. Under `standard` that leaves 65 tools, one fewer than the `read_only` profile's 66 |
 | `--audit-log FILE` | off | `CLOUDG_MCP_AUDIT_LOG` | Append a JSONL audit trail (section 14.2), created with mode 0600 |
 | `--timeout SECONDS` | 300 | | Default per-call tool timeout. Tools with their own `timeout_seconds` (the live tools use 3600 and 7200) keep theirs. `0` disables the default |
-| `--registry MODULE:ATTR` | built-in catalog | | Serve a custom `Registry`, or a zero-argument callable returning one. `MODULE` must be a dotted Python module name and `ATTR` an attribute name; `ATTR` defaults to `default_registry`. The module is imported and the callable is run, so the value is operator code and must never come from an untrusted source. Anything that does not resolve to a `Registry` stops the server |
+| `--registry MODULE:ATTR` | built-in catalog | | Serve a custom `Registry`. `ATTR` can name a `Registry` instance, a `Registry` subclass, or a zero-argument function that is annotated `-> Registry` or has `cloudg_registry_factory = True` set on it. Nothing else is called: `--registry os:fork` is refused without running `os.fork()`. `MODULE` must be a dotted Python module name and `ATTR` an attribute name; `ATTR` defaults to `default_registry`. The module is imported and the factory is run, so the value is operator code and must never come from an untrusted source. Anything that does not resolve to a `Registry` stops the server |
 
 `--dataset` paths are trusted: they are loaded even when they lie outside the workspace's
 allowed roots, because the operator typed them. The roots only restrict what tools may open.
@@ -573,11 +573,12 @@ cloudg mcp serve [OPTIONS]
 | Option | Default | Env var | Effect |
 |---|---|---|---|
 | `--transport` | `stdio` | | `stdio`, `http`, `streamable-http` (same as `http`) or `sse` (streamable HTTP plus the deprecated `/sse` and `/messages/` endpoints) |
-| `--host` | `127.0.0.1` | | HTTP bind address |
+| `--host` | `127.0.0.1` | | HTTP bind address. Any address that is not loopback (`0.0.0.0`, `::`, a LAN or public IP, a host name) needs `--auth-token` or `--allow-unauthenticated`, for every flavor. An empty value is refused: it would bind every interface, so write `0.0.0.0` if that is what you mean |
 | `--port` | `8765` | | HTTP port |
 | `--path` | `/mcp` | | Streamable HTTP endpoint |
 | `--flavor` | `auto` | | `auto`, `native`, `sdk` or `fastmcp` (section 7) |
-| `--auth-token TOKEN[:ROLES[:ID]]` | none | `CLOUDG_MCP_AUTH_TOKENS` (whitespace-separated specs) | Require `Authorization: Bearer TOKEN` on HTTP. `ROLES` is a comma list; the principal also gets `default`. `TOKEN` may be `env:VARNAME`. A token that contains `:` needs the full `TOKEN:ROLES:ID` form (6.3). An empty token, given directly or through an unset variable, stops the server before it starts. Repeatable. Ignored on stdio |
+| `--auth-token TOKEN[:ROLES[:ID]]` | none | `CLOUDG_MCP_AUTH_TOKENS` (whitespace-separated specs) | Require `Authorization: Bearer TOKEN` on HTTP. `ROLES` is a comma list; the principal also gets `default`. `TOKEN` may be `env:VARNAME`. A token that contains `:` needs the full `TOKEN:ROLES:ID` form (6.3). An empty token, given directly or through an unset variable, stops the server before it starts. A token with whitespace inside it is refused (surrounding spaces are trimmed). Repeatable. Ignored on stdio |
+| `--allow-unauthenticated` | off | `CLOUDG_MCP_ALLOW_UNAUTHENTICATED` | Serve HTTP on a non-loopback `--host` without a token, for a deployment where a proxy in front already authenticates callers. Anyone who reaches the port can call every tool, the live-scan tools included, so a WARNING is logged at start-up. Does not make an empty `--host` acceptable |
 | `--allowed-origin PATTERN` | loopback origins | | Allowed browser `Origin` values (`fnmatch` patterns, `*` for any), replacing the default. A same-origin request is accepted too, but only when the `Host` header was validated (loopback bind, or `--allowed-host` given). Checked on every bind and by every flavor; repeatable |
 | `--allowed-host PATTERN` | loopback names when bound to loopback | | Allowed `Host` values. Without it, a non-loopback bind does not check `Host` (`Origin` still is); repeatable |
 | `--cors-origin ORIGIN` | none | | Grant CORS to this browser origin; repeatable. Native flavor only: with `sdk` or `fastmcp` the server refuses to start |
@@ -602,7 +603,27 @@ $ cloudg mcp serve --transport http --auth-token ''
 Error: Invalid value for --auth-token: an empty token was given (is the variable it comes from unset?)
 $ cloudg mcp serve --registry os.path
 Error: Invalid value for --registry: cannot import 'os.path': module 'posixpath' has no attribute 'default_registry'
+$ cloudg mcp serve --registry os:fork
+Error: Invalid value for --registry: 'os:fork' is not a cloudg.mcp.core.Registry or a registry factory (a Registry subclass, or a function annotated '-> Registry' or marked with cloudg_registry_factory = True)
+$ cloudg mcp serve --transport http --host 0.0.0.0
+Error: refusing to serve on 0.0.0.0 without authentication: anyone who can reach it could call every cloudg tool. Set --auth-token (or $CLOUDG_MCP_AUTH_TOKENS), bind 127.0.0.1, or pass --allow-unauthenticated if something in front of the server already authenticates callers
+$ cloudg mcp serve --transport http --host ''
+Error: --host is empty, which binds every interface; use 0.0.0.0 to bind all interfaces, or 127.0.0.1 for this machine only
+$ cloudg mcp serve --transport http --auth-token 'abc def'
+Error: Invalid value for --auth-token: Auth token contains whitespace; use a token without spaces
 ```
+
+With `--allow-unauthenticated` the server starts and logs this to stderr (shown for the SDK
+flavor; native and fastmcp print the same line):
+
+```text
+WARNING cloudg.mcp.native.http: MCP HTTP server bound to 0.0.0.0 WITHOUT AUTHENTICATION: anyone who can reach this address can call every cloudg tool, including the live-scan tools that use this host's cloud credentials. Set --auth-token or bind 127.0.0.1.
+```
+
+Embedding code gets the same check: `serve_async(layer, "http", host="0.0.0.0")` raises
+`ValueError` before anything binds unless `auth`, `auth_tokens` or
+`allow_unauthenticated=True` is passed. A `TokenAuth(..., required=False)` does not count as
+authentication here, since it lets anonymous callers through.
 
 When the server stops, it calls `policy.save_vault()`, which writes the pseudonym vault to the
 policy's `vault.path` when one is configured (and does nothing otherwise).
@@ -769,6 +790,7 @@ url, command, serve_args, token_env) -> dict` if you generate configs from code.
 | `CLOUDG_MCP_AUDIT_LOG` | `--audit-log` | JSONL audit file |
 | `CLOUDG_MCP_AUDIT_SALT` | `AuditLogMiddleware` | HMAC key for argument hashes in the audit log. Without it the key is random per process, and hashes cannot be compared across restarts |
 | `CLOUDG_MCP_AUTH_TOKENS` | `serve --auth-token` | Whitespace-separated token specs |
+| `CLOUDG_MCP_ALLOW_UNAUTHENTICATED` | `serve --allow-unauthenticated` | `1` / `true` / `yes` allows a non-loopback HTTP bind without tokens |
 | `CLOUDG_DOCS_DIR` | the `cloudg://docs/{topic}` resources | Directory holding `DOCUMENTATION.md` and `INVENTORY_REFERENCE.md` when the package is not run from a source checkout |
 | `AWS_WEB_IDENTITY_TOKEN_FILE` | the live tools' AWS preflight | Checked when the config has a role ARN but no token file |
 
@@ -1175,8 +1197,22 @@ Which serve options each flavor honors:
 | `--stateless` | yes | yes (affects handshake-era sessions only) | yes for `http`; refused with `sse` |
 | `--page-size` | yes | no (one page) | no |
 | `/healthz` | yes | no | no |
-| Session id bound to the principal that opened it (another principal presenting it gets 404) | yes | yes (streamable HTTP; ids issued over the legacy SSE transport are not bound) | yes (same) |
-| Per-principal session cap, connection cap, header and body timeouts (`HTTPConfig`) | yes | no (uvicorn's own limits) | no (uvicorn's own limits) |
+| Refuses a non-loopback bind without `--auth-token` (unless `--allow-unauthenticated`) | yes | yes | yes |
+| Session id bound to the principal that opened it (another principal, or an id the server never issued, gets 404) | yes | yes, with tokens (streamable HTTP and legacy SSE ids) | yes (same) |
+| Session cap | 1000 live sessions, 100 per principal (`HTTPConfig`) | the SDK's own cap (10,000 in mcp 2.x); with tokens, only the 1000 most recently used ids stay usable | with tokens, the same 1000 most recently used ids |
+| Connection cap | 512 (`max_connections`) | 512 (uvicorn `limit_concurrency`, 503 beyond it) | same as sdk |
+| Request head limits | 64 KiB, 30 s to arrive (`header_timeout`) | 64 KiB (uvicorn `h11_max_incomplete_event_size`); idle keep-alive closed after uvicorn's 5 s default, no per-request header timer | same as sdk |
+| Body limit and timeout | 4 MiB, 120 s | the SDK's own 4 MiB body limit (mcp 2.x); no body timer | fastmcp's own limits |
+
+On the SDK and fastmcp flavors, `TokenAuthASGIMiddleware` keeps the session binding. It
+reads the session id from the `Mcp-Session-Id` response header, and for the legacy HTTP+SSE
+transport from the `?session_id=` in the first `endpoint` event of the `/sse` stream. With
+tokens configured, a request that names a session id (the header, or the `session_id` query
+parameter of `/messages/`) must name one bound to the same principal; anything else gets
+404 and the client starts a new session, as the MCP spec says. The map holds the 1000 most
+recently used ids. An id that falls out of it stops working instead of becoming free for
+anyone, and an SSE id is dropped when its stream closes. Without tokens every caller is the
+same anonymous principal, so nothing is bound and the SDK's own 404 handles unknown ids.
 
 The flavors share one DNS-rebinding check, `cloudg.mcp.native.http.OriginHostGuard`. The
 native server runs it itself; for the SDK and fastmcp flavors it sits in
@@ -2020,8 +2056,11 @@ To build a layer the way the CLI does, with its middleware stack, use
 `cloudg.mcp.server.create_layer_from_options(...)`. It takes `config`, `config_path`,
 `policy`, `datasets`, `prefix`, the four filters, `read_only`, `audit_log`, `metrics=True`,
 `cache_ttl`, `max_concurrency`, `registry`, `middleware` (added innermost), `default_timeout`,
-`workspace` and any extra `CloudGMCPLayer` keyword. `read_only_registry(registry)` is the
-filter behind `--read-only`.
+`workspace` and any extra `CloudGMCPLayer` keyword. The same settings also fit in one frozen
+`LayerBuildOptions` value, which you can pass as the only positional argument and reuse:
+`create_layer_from_options(LayerBuildOptions(policy="strict", read_only=True), prefix="cg_")`
+builds from the value, and keywords given next to it win. `read_only_registry(registry)` is
+the filter behind `--read-only`.
 
 ### 10.4 `Principal`
 
@@ -2789,11 +2828,14 @@ The details are in [MCP_PRIVACY.md](MCP_PRIVACY.md). The parts that touch this g
   input pipeline before validation. Set `CLOUDG_MCP_VAULT_KEY` if pseudonyms must stay stable
   across restarts.
 - Every transport binds to 127.0.0.1 by default, and every HTTP flavor runs the same
-  `Origin` / `Host` guard (section 7) and supports static bearer tokens mapped to roles. The native server warns at start-up when
-  bound to a non-loopback address without tokens. An empty token stops the server before it
-  starts, a session id works only for the principal that opened it, and the native server
-  caps connections, sessions per principal and the time a client may take to send a request
-  (6.2).
+  `Origin` / `Host` guard (section 7) and supports static bearer tokens mapped to roles. A
+  non-loopback bind without tokens is refused unless `--allow-unauthenticated` is given, and
+  then every flavor logs a warning at start-up. An empty `--host` is refused, since it would
+  bind every interface. An empty token or one with whitespace inside stops the server before
+  it starts, a session id works only for the principal that opened it (on every flavor, legacy
+  SSE included), and the native server caps connections, sessions per principal and the time
+  a client may take to send a request (6.2). The SDK and fastmcp flavors get the same
+  connection cap and header size limit through uvicorn.
 - Error messages never repeat the caller's arguments or list names from the dataset; that
   detail goes into `cloudg/error_data`, which passes through the output pipeline. Values the
   input pipeline restored from pseudonyms are pseudonymised again in everything that leaves

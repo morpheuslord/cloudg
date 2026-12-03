@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from pydantic import ValidationError
 
+from cloudg.exceptions import ReportLimitError
 from cloudg.mcp.core import InvalidArgumentsError
 from cloudg.mcp.state.base import DATASET_KINDS
 from cloudg.mcp.state.dataset import Dataset
+from cloudg.scanners.walk import MCP_MAX_DEPTH, MCP_MAX_ENTRIES, ReportWalk
 from cloudg.schema.models import CloudAsset, ComplianceResult, EdgeType, Finding, NetworkEdge
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 logger = logging.getLogger("cloudg.mcp")
 
 # Bounds on directory scans (kind detection): a directory with a huge tree,
-# or a symlink loop, must not stall a tool call.
-SCAN_MAX_DEPTH = 6
-SCAN_MAX_ENTRIES = 10_000
+# or a symlink loop, must not stall a tool call. Same numbers as the MCP
+# report walk, so a file detection finds is a file loading reads.
+SCAN_MAX_DEPTH = MCP_MAX_DEPTH
+SCAN_MAX_ENTRIES = MCP_MAX_ENTRIES
 
 
 # ---------------------------------------------------------------------------
@@ -37,22 +39,10 @@ def iter_files(
     max_entries: int = SCAN_MAX_ENTRIES,
 ) -> Iterator[Path]:
     """Files under ``root`` whose name matches the glob ``pattern``, walking
-    at most ``max_depth`` levels and ``max_entries`` directory entries.
-    Symlinked directories are not followed."""
-    seen = 0
-    base_depth = len(root.parts)
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        here = Path(dirpath)
-        seen += len(dirnames) + len(filenames)
-        if len(here.parts) - base_depth >= max_depth:
-            dirnames[:] = []
-        dirnames.sort()
-        for name in sorted(filenames):
-            if fnmatch.fnmatch(name, pattern):
-                yield here / name
-        if seen >= max_entries:
-            logger.debug("Stopped scanning %s after %d entries", root, seen)
-            return
+    at most ``max_depth`` levels and ``max_entries`` directory entries with
+    :class:`~cloudg.scanners.walk.ReportWalk`. Symlinks are not followed,
+    and hitting a limit just ends the walk."""
+    return ReportWalk(max_depth=max_depth, max_entries=max_entries).iter_files(root, pattern)
 
 
 def _has_file(root: Path, pattern: str) -> bool:
@@ -217,14 +207,30 @@ def _load_inventory(path: Path, name: str) -> Dataset:
     return ds
 
 
-def _load_scanner_output(path: Path, name: str, kind: str, normalise: bool) -> Dataset:
+def _load_scanner_output(
+    path: Path, name: str, kind: str, normalise: bool, walk: ReportWalk
+) -> Dataset:
+    """Parse a scanner report file or directory. A directory is searched
+    with ``walk``. Errors reach the client as short fixed messages: parser
+    exceptions can quote file contents, so their text only goes to the
+    server log."""
     from cloudg.ingest import parse_report
 
     try:
-        findings = parse_report(kind, path)
-    except (ValueError, FileNotFoundError) as exc:
-        raise InvalidArgumentsError(str(exc)) from None
+        findings = parse_report(kind, path, walk=walk)
+    except ReportLimitError as exc:
+        raise InvalidArgumentsError(f"Could not load the {kind} report: {exc.detail}.") from None
+    except ValidationError as exc:
+        logger.warning("Could not parse %s report %s: %s", kind, path, exc)
+        raise InvalidArgumentsError(_schema_error(path, exc, f"{kind} output")) from None
+    except (ValueError, TypeError, KeyError, AttributeError, FileNotFoundError) as exc:
+        logger.warning("Could not parse %s report %s: %s", kind, path, exc)
+        raise InvalidArgumentsError(
+            f"Could not parse {kind} report: the file is not valid {kind} output."
+        ) from None
     ds = Dataset(name=name, findings=list(findings), source=str(path), kind=kind)
+    if any(walk.skipped.values()):
+        ds.metadata["skipped_files"] = dict(walk.skipped)
     if normalise and (findings or getattr(findings, "passed_checks", None)):
         from cloudg.normaliser import FindingsNormaliser
 
@@ -234,9 +240,22 @@ def _load_scanner_output(path: Path, name: str, kind: str, normalise: bool) -> D
     return ds
 
 
-def load_dataset_file(path: Path, name: str, kind: str = "auto", normalise: bool = True) -> Dataset:
-    """Load ``path`` into a :class:`Dataset` (no path-safety checks here;
-    :meth:`Workspace.load` does those)."""
+def load_dataset_file(
+    path: Path,
+    name: str,
+    kind: str = "auto",
+    normalise: bool = True,
+    *,
+    walk: ReportWalk | None = None,
+) -> Dataset:
+    """Load ``path`` into a :class:`Dataset`.
+
+    The top-level path is not checked here; :meth:`Workspace.load` does
+    that and passes a ``walk`` that also checks every file found inside a
+    scanner directory against the allowed roots. Without one the MCP
+    limits still apply (:meth:`ReportWalk.for_mcp
+    <cloudg.scanners.walk.ReportWalk.for_mcp>`: depth 6, 10,000 entries,
+    1,000 report files, symlinks skipped, an error when a limit is hit)."""
     if kind not in DATASET_KINDS:
         raise InvalidArgumentsError(
             f"Unknown kind {kind!r}. Use one of: {', '.join(DATASET_KINDS)}"
@@ -249,17 +268,18 @@ def load_dataset_file(path: Path, name: str, kind: str = "auto", normalise: bool
     if kind in ("report", "generic"):
         target = path / "findings.json" if path.is_dir() else path
         return _load_json_dataset(target, name, kind)
-    return _load_scanner_output(path, name, kind, normalise)
+    return _load_scanner_output(path, name, kind, normalise, walk or ReportWalk.for_mcp())
 
 
-def _schema_error(path: Path, exc: ValidationError) -> str:
-    """Describe a validation failure by location and error type only: the
-    input values (file contents, possibly secrets) stay out of the message."""
+def _schema_error(path: Path, exc: ValidationError, schema: str = "the cloudg schema") -> str:
+    """Describe a validation failure against ``schema`` by location and
+    error type only: the input values (file contents, possibly secrets)
+    stay out of the message."""
     errors = exc.errors(include_input=False, include_url=False, include_context=False)
     first = errors[0] if errors else {}
     loc = ".".join(str(p) for p in first.get("loc", ()))
     where = f"; first at {loc or '(root)'} ({first.get('type', 'invalid')})" if first else ""
-    return f"{path} does not match the cloudg schema: {len(errors)} validation error(s){where}."
+    return f"{path} does not match {schema}: {len(errors)} validation error(s){where}."
 
 
 def _parse_json_payload(data: dict[str, Any], path: Path) -> dict[str, Any]:
@@ -298,6 +318,7 @@ def _load_json_dataset(path: Path, name: str, kind: str) -> Dataset:
         data = {"findings": data}
     if not isinstance(data, dict):
         raise InvalidArgumentsError(f"{path} does not hold a JSON object or list.")
+    data = OUTPUT_SCHEMA.read(data, path.name)
     parsed = _parse_json_payload(data, path)
     meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     return Dataset(

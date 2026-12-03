@@ -4,8 +4,8 @@ asset's semantic neighbourhood, relation-group views, RAG-ready chunks and
 ontology export.
 
 The ontology is built lazily on first use and cached per dataset; on large
-maps the first call can take a while. SPARQL vetting and its result bounds
-live in :mod:`cloudg.mcp.catalog._sparql`.
+maps the first call can take a while. SPARQL vetting, its result bounds and
+the runner that cancels slow queries live in :mod:`cloudg.mcp.catalog._sparql`.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from cloudg.mcp.catalog._common import (
     schema,
     ws_dataset,
 )
-from cloudg.mcp.catalog._sparql import compact, namespaces, prepare_readonly, run_query
+from cloudg.mcp.catalog._sparql import RUNNER, compact, namespaces, prepare_readonly
 from cloudg.mcp.core import Capability, Registry, Sensitivity
 from cloudg.mcp.state import SEVERITY_RANK
 
@@ -170,12 +170,14 @@ def sparql_query(
     cm:RelationalDatabase ; cmp:hasName ?name }
 
     At most `limit` rows are read; a query whose patterns multiply out
-    stops there. variable_kinds says whether each column holds URIs or
-    literals."""
+    stops there. A query still running after 60 s is cancelled, and each
+    caller may run one query at a time (two per server). variable_kinds
+    says whether each column holds URIs or literals."""
     prepared = prepare_readonly(query)
     ds = ws_dataset(ctx, dataset)
     g = _ontology(ctx, ds).graph
-    return {"dataset": ds.name, **run_query(g, prepared, limit, compact_uris)}
+    owner = ctx.principal.id
+    return {"dataset": ds.name, **RUNNER.run(g, prepared, limit, compact_uris, owner)}
 
 
 @CATALOG.tool(title="Ontology neighbourhood", sensitivity=Sensitivity.CONFIDENTIAL, **_RO)

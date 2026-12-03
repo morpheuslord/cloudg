@@ -6,7 +6,7 @@ description: 'Every path through cloudg ends in the same two files: findings.jso
 Every path through cloudg ends in the same two files: `findings.json` for machines and `report.html` for people. `cloudg report` rebuilds them from an earlier run without touching the cloud.
 { .lede }
 
-**Command** `cloudg report` &middot; **Formats** HTML, JSON, SVG &middot; **Python** `JSONExporter`, `HTMLReportGenerator`, `SVGRenderer` &middot; **Last changed** [v0.6.0](../changelog.md#0.6.0)
+**Command** `cloudg report` &middot; **Formats** HTML, JSON, CSV, SVG &middot; **Python** `JSONExporter`, `CSVExporter`, `HTMLReportGenerator`, `SVGRenderer` &middot; **Last changed** [v0.6.0](../changelog.md#0.6.0)
 { .page-meta }
 
 The renderers in `cloudg/renderers/` take a normalised `ScanResult` (assets, findings, compliance results) plus, when there is one, the D3 graph of the collected assets. They don't call any cloud API or scanner, which is why `cloudg report` can re-render an old run anywhere.
@@ -19,6 +19,7 @@ flowchart LR
   ING["cloudg ingest"] --> SR
   FJ["findings.json from an earlier run"] -->|"cloudg report -i"| SR
   SR --> JSON["findings.json"]
+  SR --> CSV["findings.csv"]
   SR --> HTML["report.html"]
   SR --> SVG["topology.svg"]
   SCAN["cloudg scan, cloudg ingest"] --> RAW["raw-findings.json"]
@@ -26,24 +27,25 @@ flowchart LR
 Report inputs and outputs
 { .diagram-caption }
 
-| Command | `findings.json` | `report.html` | `topology.svg` | `raw-findings.json` |
-|---|---|---|---|---|
-| `cloudg run` | Yes | Yes | Yes | No |
-| `cloudg ingest` | With `--format json` or `all` | With `--format html` or `all` | No | Always |
-| `cloudg report` | With `--format json` or `all` | With `--format html` or `all` | With `--format svg` or `all` | No |
-| `cloudg scan` | No | No | No | Always |
-| `run_pipeline()` | Yes | Yes | Yes | No |
-| `run_from_reports()` | Yes | Yes | No | No |
+| Command | `findings.json` | `findings.csv` | `report.html` | `topology.svg` | `raw-findings.json` |
+|---|---|---|---|---|---|
+| `cloudg run` | Yes | With `csv` in `report.formats` | Yes | Yes | No |
+| `cloudg ingest` | With `--format json` or `all` | With `--format csv` or `all` | With `--format html` or `all` | No | Always |
+| `cloudg report` | With `--format json` or `all` | With `--format csv` or `all` | With `--format html` or `all` | With `--format svg` or `all` | No |
+| `cloudg gate` | No | With `--csv FILE` | No | No | No |
+| `cloudg scan` | No | No | No | No | Always |
+| `run_pipeline()` | Yes | With `csv` in `report.formats` | Yes | Yes | No |
+| `run_from_reports()` | Yes | With `csv` in `report.formats` | Yes | No | No |
 
-`cloudg run`, `run_pipeline()` and `run_from_reports()` write the formats listed in `report.formats`, all three by default. `run_from_reports()` never writes `topology.svg`, because it has no collected assets to draw. `cloudg ingest` and `cloudg report` go by `--format` instead.
+`cloudg run`, `run_pipeline()` and `run_from_reports()` write the formats listed in `report.formats`: HTML, JSON and SVG by default, CSV only when you add it. `run_from_reports()` never writes `topology.svg`, because it has no collected assets to draw. `cloudg ingest` and `cloudg report` go by `--format` instead.
 
 `cloudg run` writes more than these (GraphML, Cytoscape JSON when `graph.export_cytoscape` is on, the ontology, RAG chunks, Terraform); those come from the graph and analysis phases and are listed on [Output files](../reference/output-files.md).
 
-Those three are the only report formats. There is no CSV, SARIF or PDF writer in 0.6.0. `findings.json` is easy to convert, though; there's a [CSV recipe](#exporting-to-csv) further down.
+SARIF comes from `cloudg gate --sarif` (see [cloudg gate](../cli/gate.md)). There is no PDF writer; print `report.html` from the browser instead, which has print styles.
 
 ## findings.json
 
-`JSONExporter` writes one JSON object with seven keys:
+`JSONExporter` writes one JSON object: `schema_version` (`"1.0"`, see [versioning](../reference/output-files.md#versioning-of-output-files)) and seven keys of data. The example leaves the version out:
 
 ```json title="findings.json"
 {
@@ -141,7 +143,7 @@ If the template can't be found or fails to render, cloudg logs a warning and wri
 |---|---|
 | `-i, --input` | Path to a `findings.json`, or a `raw-findings.json`. Required. |
 | `-o, --output` | Output directory, `./reports` by default |
-| `--format` | `html`, `json`, `svg` or `all` (default) |
+| `--format` | `html`, `json`, `csv`, `svg` or `all` (default) |
 | `--overwrite` | Allow writing `findings.json` over the input file |
 
 A missing input file prints `Input file not found` and exits with code 1.
@@ -172,11 +174,12 @@ Give `-o` another directory, render only `--format html` or `svg`, or pass `--ov
 
 ## Rendering from Python
 
-The three renderers are plain classes. Each takes an output directory and writes one file, returning its path.
+The four renderers are plain classes. Each takes an output directory and writes one file, returning its path.
 
 | Class | Call | Default file |
 |---|---|---|
 | `cloudg.renderers.json_export.JSONExporter(output_dir=".")` | `.export(scan_result, graph_json=None, filename="findings.json")` | `findings.json` |
+| `cloudg.renderers.csv_export.CSVExporter(output_dir=".")` | `.export(scan_result, filename="findings.csv")`, or `.rows(scan_result)` for the rows as dicts | `findings.csv` |
 | `cloudg.renderers.html_report.HTMLReportGenerator(template_dir=None, output_dir=".", inline_js=True)` | `.generate(scan_result, graph_json=None, filename="report.html")` | `report.html` |
 | `cloudg.renderers.svg.SVGRenderer(output_dir=".")` | `.render(assets, edges, findings_by_resource=None, filename="topology.svg", width=1800, height=1400)` | `topology.svg` |
 
@@ -213,27 +216,32 @@ print(len(scan_result.compliance), "compliance results")
 
 ### Exporting to CSV {#exporting-to-csv}
 
-For a spreadsheet or a ticketing import, flatten the findings:
+`cloudg report --format csv` writes `findings.csv` from a `findings.json` you already have. The columns, the quoting and the formula guard are described under [findings.csv](../reference/output-files.md#findingscsv). In Python, `CSVExporter` does the same from a `ScanResult`, and `rows()` hands you the rows without writing a file, for a ticketing import or a database. Here it starts from raw findings, as in the recipe above:
 
 ```python title="findings_to_csv.py"
-import csv
 import json
 from pathlib import Path
 
-data = json.loads(Path("./reports/findings.json").read_text())
-columns = ["severity", "risk_score", "source_tool", "title", "resource_arn",
-           "source_finding_id", "compliance_frameworks", "remediation"]
+from cloudg import CloudGConfig, CloudGEngine
+from cloudg.renderers.csv_export import CSVExporter
+from cloudg.schema.models import Finding
 
-with open("findings.csv", "w", newline="") as fh:
-    writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
-    writer.writeheader()
-    for finding in data["findings"]:
-        row = dict(finding)
-        row["compliance_frameworks"] = ";".join(finding.get("compliance_frameworks", []))
-        writer.writerow(row)
+raw = json.loads(Path("./reports/raw-findings.json").read_text())
+scan_result = CloudGEngine(CloudGConfig()).normalise_findings(
+    [Finding.model_validate(item) for item in raw]
+)
 
-print("wrote", len(data["findings"]), "rows to findings.csv")
+exporter = CSVExporter(output_dir="./audit")
+print(exporter.export(scan_result))
+
+open_high = [
+    row for row in exporter.rows(scan_result)
+    if row["status"] == "open" and row["severity"] in ("CRITICAL", "HIGH")
+]
+print(len(open_high), "open critical or high findings")
 ```
+
+Every value in `rows()` is already a string with the formula guard applied, so the rows can go to another spreadsheet tool unchanged.
 
 ## The report viewer
 
@@ -247,12 +255,12 @@ It shows severity and tool counts, failed compliance controls per framework (top
 
 ```yaml title="config.yaml"
 report:
-  formats: [html, json, svg]
+  formats: [html, json, svg]   # add csv for findings.csv
   inline_js: true
   output_dir: ./reports
 ```
 
-`formats` lists the reports that `cloudg run`, `run_pipeline()` and `run_from_reports()` write; unknown names are dropped with a warning. `cloudg ingest` and `cloudg report` use `--format` instead. `inline_js` embeds Chart.js and D3 in `report.html` (`true`, the default) or loads them from the CDN (`false`); every command that writes the HTML report reads it. `output_dir` is where the `CloudGEngine` methods write when they get no `output_dir`, and the MCP server's default workspace directory. The CLI commands use `-o` (default `./reports`) and ignore it. The keys are listed on the [report config page](../reference/config/report.md).
+`formats` lists the reports that `cloudg run`, `run_pipeline()` and `run_from_reports()` write (`html`, `json`, `svg`, `csv`); unknown names are dropped with a warning. `cloudg ingest` and `cloudg report` use `--format` instead. `inline_js` embeds Chart.js and D3 in `report.html` (`true`, the default) or loads them from the CDN (`false`); every command that writes the HTML report reads it. `output_dir` is where the `CloudGEngine` methods write when they get no `output_dir`, and the MCP server's default workspace directory. The CLI commands use `-o` (default `./reports`) and ignore it. The keys are listed on the [report config page](../reference/config/report.md).
 
 ## Next
 

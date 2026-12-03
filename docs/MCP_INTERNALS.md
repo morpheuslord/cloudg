@@ -120,8 +120,9 @@ in [MCP_PRIVACY.md](MCP_PRIVACY.md).
 
 `server.py` hosts a layer as a standalone server with any flavor and transport, refuses
 option combinations a flavor cannot honor (`validate_serve_options`), builds layers from
-CLI-style options, and provides `TokenAuthASGIMiddleware`, which puts the shared
-`OriginHostGuard` and bearer-token auth in front of SDK and fastmcp HTTP apps (section 7).
+CLI-style options, and re-exports `TokenAuthASGIMiddleware` from `native/asgi.py`. That
+middleware puts the shared `OriginHostGuard`, bearer-token auth and MCP session binding in
+front of SDK and fastmcp HTTP apps (section 7).
 
 `cli.py` is the click group behind `cloudg mcp` and `cloudg-mcp` (section 7).
 
@@ -267,6 +268,11 @@ Decorators register the decorated function and return it unchanged:
 | `@reg.resource(uri, *, ...)` | `name`, `title`, `description`, `mime_type`, `category`, `tags`, `sensitivity`, `annotations`, `capabilities`, `icons` |
 | `@reg.resource_template(uri_template, *, ...)` | as `resource`, plus `completions` |
 | `@reg.prompt(name=None, *, ...)` | `title`, `description`, `arguments`, `category`, `tags`, `sensitivity`, `icons` |
+
+The keyword options are declared as the `ToolOptions`, `ResourceOptions` and
+`PromptOptions` typed dicts in `cloudg.mcp.core`, so a type checker flags a
+misspelt one. At runtime it raises `TypeError` as soon as the decorator is
+called, before anything is registered.
 
 `find_template` tries templates longest template string first, so
 `cloudg://assets/{+ref}/neighbors` wins over `cloudg://assets/{+ref}` for
@@ -1053,7 +1059,9 @@ table of real parses. `default_principal_resolver` is described in MCP.md sectio
 
 ## 7. server.py and cli.py
 
-`create_layer_from_options` loads the config (`config` or `config_path`), takes the default
+`create_layer_from_options(options=None, /, **kwargs)` takes a `LayerBuildOptions`
+dataclass, keyword options, or both (keywords win; keywords the dataclass does not know go to
+`CloudGMCPLayer`). `LayerBuildOptions.create_layer()` does the work: it loads the config (`config` or `config_path`), takes the default
 registry or the one given, applies `read_only_registry` when asked, builds the middleware
 stack (audit if a path is given, metrics unless `metrics=False`, concurrency if a limit is
 given, cache if a TTL is given, then any extra middleware), constructs the layer, attaches
@@ -1063,10 +1071,13 @@ operator chose the file), using `state.load_dataset_file` and `ws.unique_name`, 
 `FileNotFoundError` for missing paths.
 
 `resolve_flavor` turns `auto` into `sdk` or `native`. `validate_serve_options(flavor,
-transport, *, cors_origins, json_response, stateless)` resolves the flavor and raises
-`ValueError` for combinations a flavor cannot honor (CORS outside the native flavor;
-`--json-response` or `--stateless` with the fastmcp flavor on `sse`); the CLI calls it before
-building the layer and turns the error into a usage error. `serve_async` calls it again,
+transport, *, cors_origins, json_response, stateless, host, authenticated,
+allow_unauthenticated)` resolves the flavor and raises `ValueError` for combinations a flavor
+cannot honor (CORS outside the native flavor; `--json-response` or `--stateless` with the
+fastmcp flavor on `sse`). For HTTP it also refuses an empty or blank host, and a non-loopback
+host without enforced token auth unless `allow_unauthenticated` is set. `ServeOptions.validate`
+calls it with the options' own values; the CLI calls that before building the layer and turns
+the error into a usage error. `serve_async` builds token auth first, then validates again,
 then `_ensure_stderr_logging` (sets the `cloudg` logger's level; adds a flagged stderr handler
 to `cloudg` only when neither root nor `cloudg` has any handler), builds token auth, logs that
 tokens are ignored on stdio, and delegates through `_dispatch_serve`. Its `finally` block
@@ -1085,7 +1096,10 @@ server still persists pseudonyms when the policy has a vault path.
   `StreamableHTTPSessionManager` behind a Starlette route with a lifespan that runs it; for
   `sse`, `SseServerTransport("/messages/")` routes in front; everything wrapped in
   `TokenAuthASGIMiddleware(app, auth, _guard(host, allowed_origins, allowed_hosts))` and run
-  with uvicorn (`lifespan="on"`).
+  with uvicorn (`lifespan="on"`). `_run_uvicorn` passes `limit_concurrency` (the native
+  server's connection cap), `h11_max_incomplete_event_size` (its header limit) and a
+  `timeout_keep_alive` no looser than uvicorn's default, each only when the installed uvicorn
+  accepts it, and logs the unauthenticated-bind warning that every flavor shares.
 - `_serve_fastmcp`: `build_server(layer, "fastmcp")`; stdio via
   `run_async(transport="stdio", show_banner=False)` (falling back for versions without
   `show_banner`); HTTP via `server.http_app(transport="http" or "sse", ...)`. For `http` it
@@ -1094,10 +1108,15 @@ server still persists pseudonyms when the policy has a vault path.
   `host_origin_protection` it passes `False`, since cloudg's guard runs in front. The app is
   wrapped in `TokenAuthASGIMiddleware` with the same guard and run with uvicorn.
 
-`TokenAuthASGIMiddleware(app, auth, guard=None)` passes non-HTTP scopes through; on HTTP it
-runs `guard.check(host, origin)` (421 / 403 as JSON-RPC error bodies), then the bearer check
-(401 with `WWW-Authenticate`), then stores the principal under `"cloudg.principal"` in the
-scope and in `scope["state"]`.
+`TokenAuthASGIMiddleware(app, auth, guard=None)` lives in `native/asgi.py`. It passes
+non-HTTP scopes through; on HTTP it runs `guard.check(host, origin)` (421 / 403 as JSON-RPC
+error bodies), then the bearer check (401 with `WWW-Authenticate`), then stores the principal
+under `"cloudg.principal"` in the scope and in `scope["state"]`. With auth enforced it also
+binds MCP sessions to principals: `SessionRecorder` wraps `send` and records the
+`Mcp-Session-Id` of successful responses and the `session_id` of a legacy SSE `endpoint`
+event, and `SessionBindings` keeps the most recently used ids up to the native session cap. A
+request whose session id is not bound to its caller (unknown, evicted, or another
+principal's) gets 404, which tells the client to start a new session.
 
 `_asgi_endpoint(fn)` wraps a raw ASGI callable in a class instance so Starlette's `Route`
 treats it as an ASGI app (a plain function would be called as a request handler).

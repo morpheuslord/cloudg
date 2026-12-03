@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import ClassVar, Self
 
 from cloudg.exceptions import (
@@ -13,6 +14,7 @@ from cloudg.exceptions import (
     ScannerOutputError,
     ScannerTimeoutError,
 )
+from cloudg.scanners.walk import ReportWalk
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +66,28 @@ class ScannerErrorLog:
         scanner = cls(strict=strict, **kwargs)  # type: ignore[call-arg]
         scanner._output_error = ReportParseError
         return scanner
+
+    @classmethod
+    def _report_files(
+        cls, path: str, *patterns: str, strict: bool, walk: ReportWalk | None
+    ) -> list[Path]:
+        """The report files ``parse_report`` should read for ``path``.
+
+        A file is returned as is. A directory is searched with ``walk``
+        (the generous command line walk when it is None) for the first of
+        ``patterns`` that matches anything; symlinks inside it are never
+        followed. Finding nothing raises :class:`ReportParseError` when
+        ``strict`` and logs a warning otherwise."""
+        root = Path(path)
+        if not root.is_dir():
+            return [root]
+        walk = walk or ReportWalk.for_cli()
+        files = walk.collect(root, *patterns, scanner=cls.scanner_name)
+        if not files:
+            if strict:
+                raise ReportParseError(cls.scanner_name, "no report files found", path=str(path))
+            logger.warning("No %s report files found in %s", cls.scanner_name, path)
+        return files
 
     def _missing(self) -> None:
         """Called when the executable is not installed: a warning, or a raise when strict."""

@@ -16,7 +16,7 @@ The command builds one MCP layer from its options, picks a server implementation
 
 ```mermaid
 flowchart TD
-  A["Options and env vars"] --> B["Validate tokens and option combinations"]
+  A["Options and env vars"] --> B["Validate tokens, bind address and option combinations"]
   B -->|invalid| X["Error before start"]
   B --> C["Load registry, apply --read-only and filters"]
   C --> D["Apply policy, add middleware"]
@@ -34,7 +34,7 @@ From the command line to a running server
 
 These options are shared with `tools`, `resources`, `prompts`, `call` and `read`, so you can check what a server will expose before you start it.
 
-The registry is the built-in catalog unless `--registry MODULE:ATTR` names your own. `--read-only` then drops every tool that writes files, calls cloud APIs, runs scanners or is marked destructive. `--include-category`, `--exclude-category`, `--include-tool` and `--exclude-tool` narrow it further, and `--prefix` is put in front of every tool and prompt name (at most 64 characters from `A-Z a-z 0-9 _ . -`).
+The registry is the built-in catalog unless `--registry MODULE:ATTR` names your own: a `Registry` instance, a `Registry` subclass, or a zero-argument function annotated `-> Registry` (or with `cloudg_registry_factory = True` set on it). Any other callable is refused without being run, so `--registry os:fork` fails with an error and forks nothing. `--read-only` then drops every tool that writes files, calls cloud APIs, runs scanners or is marked destructive. `--include-category`, `--exclude-category`, `--include-tool` and `--exclude-tool` narrow it further, and `--prefix` is put in front of every tool and prompt name (at most 64 characters from `A-Z a-z 0-9 _ . -`).
 
 The policy comes from `--policy`, which accepts a profile name (`open`, `standard`, `strict`, `read_only`, `airgapped`, `audit`, `soc-analyst`), a YAML or JSON file, or inline JSON. Without the option, cloudg reads `CLOUDG_MCP_POLICY`, and without that it uses `standard`. The policy decides which tools each principal sees and which privacy transforms run on results. See [Built-in profiles](../mcp/privacy/built-in-profiles.md).
 
@@ -90,20 +90,35 @@ Three checks protect an HTTP server:
 |---|---|---|
 | `Origin` header | Loopback origins only, on every bind and every flavor | `--allowed-origin PATTERN` (repeatable, replaces the default) |
 | `Host` header | Loopback names when bound to loopback; not checked on other binds | `--allowed-host PATTERN` (repeatable) |
-| Bearer token | None: every HTTP caller is the `anonymous` principal with the `default` role | `--auth-token TOKEN[:ROLES[:ID]]` (repeatable) or `CLOUDG_MCP_AUTH_TOKENS` |
+| Bearer token | None on loopback: every HTTP caller is the `anonymous` principal with the `default` role. Any other `--host` is refused without a token | `--auth-token TOKEN[:ROLES[:ID]]` (repeatable) or `CLOUDG_MCP_AUTH_TOKENS` |
 
-Each token spec maps a bearer token to a principal. `ROLES` is a comma-separated list, and the principal always gets the `default` role as well. `TOKEN` can be `env:VARNAME` so the secret stays out of your shell history and process list. A token that itself contains `:` needs the full three-part form. `CLOUDG_MCP_AUTH_TOKENS` holds several specs separated by whitespace.
+Each token spec maps a bearer token to a principal. `ROLES` is a comma-separated list, and the principal always gets the `default` role as well. `TOKEN` can be `env:VARNAME` so the secret stays out of your shell history and process list. A token that itself contains `:` needs the full three-part form. `CLOUDG_MCP_AUTH_TOKENS` holds several specs separated by whitespace, so a token can never contain a space, tab or newline; one that does is refused rather than split in two.
 
 The tokens are checked before the server starts. An empty token, given directly or through a variable that is not set, stops the command rather than starting a server without the authentication you asked for:
 
 ```console
 $ cloudg mcp serve --transport http --auth-token env:CLOUDG_MCP_TOKEN
 Error: Invalid value for --auth-token: Environment variable 'CLOUDG_MCP_TOKEN' for an auth token is empty
+$ cloudg mcp serve --transport http --auth-token 'abc def'
+Error: Invalid value for --auth-token: Auth token contains whitespace; use a token without spaces
 ```
+
+The bind address is checked too, for every flavor. Anything other than loopback (`0.0.0.0`, `::`, a LAN address, a host name) needs a token, and an empty `--host` is refused outright because it quietly binds every interface:
+
+```console
+$ cloudg mcp serve --transport http --host 0.0.0.0
+Error: refusing to serve on 0.0.0.0 without authentication: anyone who can reach it could call every cloudg tool. Set --auth-token (or $CLOUDG_MCP_AUTH_TOKENS), bind 127.0.0.1, or pass --allow-unauthenticated if something in front of the server already authenticates callers
+$ cloudg mcp serve --transport http --host ''
+Error: --host is empty, which binds every interface; use 0.0.0.0 to bind all interfaces, or 127.0.0.1 for this machine only
+```
+
+`--allow-unauthenticated` (or `CLOUDG_MCP_ALLOW_UNAUTHENTICATED=1`) lifts the token requirement for setups where a reverse proxy already authenticates callers. The server then logs a `WITHOUT AUTHENTICATION` warning at start-up, whichever flavor runs it.
 
 !!! warning "Binding beyond loopback"
 
-    Keep `--host 127.0.0.1` unless you also set `--auth-token`. On a non-loopback bind the `Host` header is not checked unless you pass `--allowed-host`, so set that too.
+    Prefer `--auth-token` over `--allow-unauthenticated`. With the flag, anyone who reaches the port can call every tool, including the live-scan tools that use this host's cloud credentials. On a non-loopback bind the `Host` header is not checked unless you pass `--allowed-host`, so set that too.
+
+With tokens set, a session id only works for the principal that opened it. That holds on every flavor and for the legacy `/sse` endpoint as well. An id the server never handed out, or one that belongs to someone else, gets `404 Session not found`, and the client starts a new session. The SDK and fastmcp flavors run on uvicorn with the native server's connection cap (512) and request head limit (64 KiB). [Flavors](../mcp/server/flavors.md) lists the session caps each one applies.
 
 `--cors-origin` grants CORS to a browser origin. Only the native flavor supports it.
 
@@ -163,6 +178,13 @@ cloudg mcp serve --transport http --host 0.0.0.0 \
   --allowed-origin 'https://console.internal.example'
 ```
 
+Serve behind a reverse proxy that does its own authentication, on a private interface:
+
+```bash
+cloudg mcp serve --transport http --host 10.0.4.12 --allow-unauthenticated \
+  --allowed-host 'mcp.internal.example:*'
+```
+
 Debug a client that misbehaves, with full logs on stderr:
 
 ```bash
@@ -175,7 +197,7 @@ cloudg mcp serve --log-level DEBUG 2> ./mcp-server.log
 |---|---|
 | 0 | The transport closed normally: end of input on stdio, Ctrl+C on HTTP |
 | 1 | The layer could not be built: a dataset path that does not exist, an invalid `--prefix`, a policy file that is missing or fails to load (`Error: Policy file not found: nope.yaml`) |
-| 2 | An option was rejected before start: an empty or malformed `--auth-token`, a flavor and option combination that does not work, a `--registry` that does not resolve to a `Registry` |
+| 2 | An option was rejected before start: an empty or malformed `--auth-token` (whitespace inside included), an empty `--host`, a non-loopback `--host` without a token or `--allow-unauthenticated`, a flavor and option combination that does not work, a `--registry` that is not a `Registry` or a registry factory |
 
 ## Related
 

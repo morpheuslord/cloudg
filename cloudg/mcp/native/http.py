@@ -54,11 +54,11 @@ from cloudg.mcp.native._http_io import (
     accepts,
     post_accepts,
     head,
-    is_loopback,
     jsonrpc_error_body,
     match_any,
     modern_rejection,
     read_request,
+    warn_unauthenticated_bind,
 )
 from cloudg.mcp.native._http_sessions import (
     Exchange,
@@ -83,7 +83,13 @@ from cloudg.mcp.native.protocol import NativeMCPServer, Session, has_modern_enve
 
 logger = logging.getLogger("cloudg.mcp.native.http")
 
-__all__ = ["HTTPConfig", "NativeHTTPServer", "OriginHostGuard", "run_http_async"]
+__all__ = [
+    "HTTPConfig",
+    "NativeHTTPServer",
+    "OriginHostGuard",
+    "run_http_async",
+    "warn_unauthenticated_bind",
+]
 
 #: Methods whose handling may emit request-scoped notifications.
 _STREAMING_METHODS = {"tools/call", "resources/read", "prompts/get", "subscriptions/listen"}
@@ -124,12 +130,7 @@ class NativeHTTPServer:
 
     async def start(self) -> tuple[str, int]:
         cfg = self.config
-        if not is_loopback(cfg.host) and not cfg.auth:
-            logger.warning(
-                "MCP HTTP server bound to %s without authentication; anyone who can reach "
-                "this address can call cloudg tools. Use --auth-token or bind 127.0.0.1.",
-                cfg.host,
-            )
+        warn_unauthenticated_bind(cfg.host, cfg.auth)
         self._server = await asyncio.start_server(
             self._on_connection, cfg.host, cfg.port, limit=MAX_HEADER_BYTES
         )

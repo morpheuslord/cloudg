@@ -36,6 +36,7 @@ After a `cloudg run` with every phase enabled and a `cloudg map` into the same f
 ```text
 reports/
 ├── findings.json                normalised result (run, ingest, report)
+├── findings.csv                 one row per finding (report, ingest, run with csv in report.formats)
 ├── report.html                  interactive report (run, ingest, report)
 ├── topology.svg                 static topology (run, report)
 ├── topology.graphml             graph for Gephi, yEd, NetworkX (run)
@@ -68,12 +69,12 @@ Two commands let you pick formats:
 
 | Command | Choices | Default |
 |---|---|---|
-| `report` | `html`, `json`, `svg`, `all` | `all` |
-| `ingest` | `html`, `json`, `all` | `all` |
+| `report` | `html`, `json`, `csv`, `svg`, `all` | `all` |
+| `ingest` | `html`, `json`, `csv`, `all` | `all` |
 
-`json` writes `findings.json`, `html` writes `report.html`, and `svg` writes `topology.svg`. `ingest` has no SVG choice, since it has no inventory to draw.
+`json` writes `findings.json`, `csv` writes `findings.csv` (one row per finding), `html` writes `report.html`, and `svg` writes `topology.svg`. `all` writes every one of them. `ingest` has no SVG choice, since it has no inventory to draw.
 
-`run` has no `--format`; it writes the formats listed in `report.formats` in `config.yaml`, all three by default. `report` and `ingest` ignore that key and go by `--format`. `map` writes its fixed set of inventory files.
+`run` has no `--format`; it writes the formats listed in `report.formats` in `config.yaml`, which is `html`, `json` and `svg` by default. Add `csv` to the list to get `findings.csv` from every run. `report` and `ingest` ignore that key and go by `--format`. `cloudg gate` writes CSV with its own `--csv FILE`. `map` writes its fixed set of inventory files.
 
 ## --ontology, --rag-export, --terraform
 
@@ -110,6 +111,7 @@ cloudg run -p aws --no-ontology --no-rag-export
 | Command | What `--json` prints |
 |---|---|
 | `deps` | The dependency tree of one asset, or the overview object |
+| `gate` | The verdict: passed, reason, counts by severity |
 | `mcp tools` | The `tools/list` definitions |
 | `mcp resources` | An object with `resources` and `resourceTemplates` |
 | `mcp prompts` | The `prompts/list` definitions |
@@ -122,15 +124,34 @@ With `--json`, and for every `mcp` command, the banner, progress and log lines g
 cloudg deps --json | jq '.shared_dependencies[:3]'
 ```
 
+The JSON documents of `deps` and `gate` start with `"schema_version": "1.0"`, like the files cloudg writes. See [versioning](../reference/output-files.md#versioning-of-output-files).
+
 ## Logs
 
-Two root options control logging for every command. They go before the subcommand:
+Three root options control logging for every command. They go before the subcommand:
 
 ```bash
 cloudg -v --log-file ./cloudg.log run -p aws
 ```
 
 `-v/--verbose` switches to debug logging, and `--log-file` also writes every log record to a file with timestamps. The config keys `verbose` and `log_file` do the same; the flag wins for the log file, and either one turns on verbose mode. `cloudg mcp serve` has its own `--log-level`, and `--audit-log` for a JSONL audit trail of tool calls.
+
+### JSON log lines
+
+`--log-format json` turns every log record into one line of JSON on stderr, for a log shipper or a CI system that parses its logs. `--log-file` then gets the same lines. The value can also come from the `CLOUDG_LOG_FORMAT` environment variable or from `log_format: json` in `config.yaml`; the flag wins over the variable, and both win over the config. `text`, the Rich output, stays the default.
+
+```console
+$ cloudg --log-format json report -i reports/findings.json -o out --format csv 2>cloudg.log.jsonl
+$ head -2 cloudg.log.jsonl
+{"timestamp": "2026-12-03T13:45:17.866Z", "level": "INFO", "logger": "cloudg.config", "message": "No config file specified, using defaults"}
+{"timestamp": "2026-12-03T13:45:17.887Z", "level": "INFO", "logger": "cloudg.renderers.csv_export", "message": "Exported findings CSV to out/findings.csv"}
+```
+
+Every line has `timestamp` (ISO 8601 in UTC, with milliseconds), `level`, `logger` and `message`. A record with a traceback adds `exc_info`, the traceback as one string, and fields a caller passed with `extra=` come after those. Non-ASCII text is escaped, so each line is plain ASCII whatever the terminal's encoding.
+
+The banner, tables and progress bars stay on stdout, so stderr holds only log lines. When stdout carries JSON as well (`--json`, or any `cloudg mcp` command), that Rich output has nowhere else to go and is switched off; a fatal error that would have been drawn as a red box arrives as an `ERROR` log line instead.
+
+Warnings about the config file itself are written before the config is read. Pass `--log-format json` or set `CLOUDG_LOG_FORMAT` to get those as JSON too; `log_format` in the file only takes effect after it is loaded.
 
 ## Related
 

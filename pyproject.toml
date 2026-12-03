@@ -1,13 +1,13 @@
 [project]
 name = "cloudg"
-version = "0.7.1"
+version = "0.8.0"
 description = "cloudg (cloud graphing) - multi-cloud infrastructure mapping, knowledge graphs and security intelligence for AWS, Azure and GCP"
 # The PyPI project page: a short overview that links into the docs site.
 # docs/DOCUMENTATION.md stays the full reference (the MCP layer serves it).
 readme = "docs/PYPI.md"
 license = { text = "MIT" }
 authors = [{ name = "morpheuslord", email = "chiranjeevi.naidu@proton.me" }]
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 keywords = ["cloud", "security", "aws", "azure", "gcp", "graph", "ontology", "terraform", "audit", "mcp", "model-context-protocol"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -17,6 +17,8 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Security",
     "Topic :: System :: Systems Administration",
 ]
@@ -94,6 +96,9 @@ full = [
     "diagrams>=0.23",
     "weasyprint>=60.0",
     "policy-sentry>=0.12",
+    # Security floor for a transitive dependency (0.8.0): soupsieve before 4.0
+    # has known advisories (through policy-sentry and beautifulsoup4)
+    "soupsieve>=4.0",
 ]
 
 # Builds the documentation site (mkdocs.yml): pip install --group docs

@@ -228,18 +228,21 @@ class Policy(AuditTrail, PipelineBuilder):
         pid = getattr(principal, "id", None) if self._uses_principal_ids else None
         return (roles, pid)
 
-    def matching_rules(self, spec: Any, principal: Any, *, uri: str | None = None) -> list[_Rule]:
+    def matching_rules(
+        self, spec: Any, principal: Any, *, uri: str | tuple[str, ...] | None = None
+    ) -> list[_Rule]:
         kind = spec_kind(spec) if spec is not None else "tool"
         idents = idents_with_uri(spec, uri) if spec is not None else None
         return [r for r in self._rules if r.applies(spec, principal, kind, idents)]
 
     def decide(
-        self, spec: Any, principal: Any = None, *, uri: str | None = None
+        self, spec: Any, principal: Any = None, *, uri: str | tuple[str, ...] | None = None
     ) -> tuple[bool, str]:
         """``(allowed, reason)`` for ``principal`` using ``spec``. ``uri`` is
         the concrete URI requested through a resource template (or a static
         resource); deny / allow globs and rule names are matched against it
-        too, raw and percent-decoded."""
+        too, raw and percent-decoded. A tuple of URIs checks every form of one
+        request (see :func:`idents_with_uri`)."""
         principal = self._principal(principal)
         key = (id(spec), getattr(spec, "name", None), self._roles_key(principal), uri)
         with self._lock:
@@ -256,7 +259,9 @@ class Policy(AuditTrail, PipelineBuilder):
                 self._decisions.popitem(last=False)
         return res
 
-    def is_allowed(self, spec: Any, principal: Any = None, *, uri: str | None = None) -> bool:
+    def is_allowed(
+        self, spec: Any, principal: Any = None, *, uri: str | tuple[str, ...] | None = None
+    ) -> bool:
         """Visibility for list and call. With ``hide_denied: false``
         denied primitives stay listed (calls still fail)."""
         if not self.config.hide_denied:
@@ -269,7 +274,7 @@ class Policy(AuditTrail, PipelineBuilder):
         principal: Any,
         arguments: dict[str, Any] | None = None,
         *,
-        uri: str | None = None,
+        uri: str | tuple[str, ...] | None = None,
     ) -> None:
         """Raise :class:`AccessDeniedError` / :class:`RateLimitedError`."""
         principal = self._principal(principal)
@@ -304,7 +309,11 @@ class Policy(AuditTrail, PipelineBuilder):
     # ------------------------------------------------------------------
 
     def _rate_limit(
-        self, spec: Any, principal: Any, call: tuple[str, str], uri: str | None = None
+        self,
+        spec: Any,
+        principal: Any,
+        call: tuple[str, str],
+        uri: str | tuple[str, ...] | None = None,
     ) -> None:
         limits = list(self.config.rate_limits)
         for r in self.matching_rules(spec, principal, uri=uri):

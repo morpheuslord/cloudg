@@ -20,7 +20,7 @@ extra_list="$(IFS=,; echo "${extras[*]}")"
 
 if [[ -n "${CGA_VERSION}" ]]; then
   [[ "${CGA_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]*$ ]] ||
-    die "version '${CGA_VERSION}' is not a release number such as 0.7.1"
+    die "version '${CGA_VERSION}' is not a release number such as 0.8.0"
   spec="cloudg[${extra_list}]==${CGA_VERSION}"
 else
   # The action's own checkout: the cloudg release the workflow pinned with @ref

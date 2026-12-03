@@ -33,6 +33,7 @@ from typing import Any
 import click
 
 from cloudg.mcp.cli_common import (
+    ALLOW_UNAUTHENTICATED_ENV,
     AUTH_TOKENS_ENV,
     _build_layer,
     _echo_json,
@@ -82,7 +83,8 @@ def mcp_group() -> None:
     "--host",
     default="127.0.0.1",
     show_default=True,
-    help="HTTP bind address (keep 127.0.0.1 unless you also set --auth-token).",
+    help="HTTP bind address. Any address other than loopback needs --auth-token "
+    "(or --allow-unauthenticated); 0.0.0.0 binds every interface.",
 )
 @click.option("--port", type=int, default=8765, show_default=True, help="HTTP port.")
 @click.option("--path", "http_path", default="/mcp", show_default=True, help="HTTP endpoint.")
@@ -105,6 +107,15 @@ def mcp_group() -> None:
     "the principal also gets the 'default' role. TOKEN may be env:VAR. A token "
     "containing ':' needs the full form TOKEN:ROLES:ID (fields may be empty). "
     "Repeatable.",
+)
+@click.option(
+    "--allow-unauthenticated",
+    is_flag=True,
+    envvar=ALLOW_UNAUTHENTICATED_ENV,
+    show_envvar=True,
+    help="Serve HTTP on a non-loopback --host without --auth-token, for when a proxy "
+    "in front already authenticates callers. Anyone who reaches the port can call "
+    "every tool; a warning is logged.",
 )
 @click.option(
     "--allowed-origin",
@@ -156,12 +167,7 @@ def mcp_group() -> None:
 @click.pass_context
 def serve_cmd(ctx: click.Context, **opts: Any) -> None:
     """Run an MCP server exposing cloudg's tools, resources and prompts."""
-    from cloudg.mcp.server import (
-        ServeOptions,
-        _ensure_stderr_logging,
-        serve,
-        validate_serve_options,
-    )
+    from cloudg.mcp.server import ServeOptions, _ensure_stderr_logging, serve
 
     serve_opts = ServeOptions(
         flavor=opts.pop("flavor"),
@@ -175,17 +181,12 @@ def serve_cmd(ctx: click.Context, **opts: Any) -> None:
         json_response=opts.pop("json_response"),
         stateless=opts.pop("stateless"),
         page_size=opts.pop("page_size"),
+        allow_unauthenticated=opts.pop("allow_unauthenticated"),
         log_level=opts.pop("log_level"),
     )
     transport = opts.pop("transport")
     try:
-        validate_serve_options(
-            serve_opts.flavor,
-            transport,
-            cors_origins=serve_opts.cors_origins,
-            json_response=serve_opts.json_response,
-            stateless=serve_opts.stateless,
-        )
+        serve_opts.validate(transport)
     except ValueError as exc:
         raise click.UsageError(str(exc)) from exc
     _ensure_stderr_logging(serve_opts.log_level)
@@ -198,8 +199,9 @@ def _auth_tokens(specs: tuple[str, ...]) -> list[str]:
     """Token specs from ``--auth-token`` / ``$CLOUDG_MCP_AUTH_TOKENS``,
     validated. Given but empty (an unset ``$VAR`` expands to nothing) is an
     error: serving without the authentication the operator asked for would
-    fail open."""
-    tokens = [t for spec in specs for t in spec.split()]
+    fail open. Click already splits the environment variable on whitespace;
+    a token with whitespace inside it is refused, not split in two."""
+    tokens = [spec.strip() for spec in specs if spec.strip()]
     env_blank = os.environ.get(AUTH_TOKENS_ENV) is not None and not tokens
     if (specs or env_blank) and not tokens:
         raise click.BadParameter(

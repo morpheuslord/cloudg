@@ -2,6 +2,54 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
+## 0.8.0 (2026-12-03)
+
+What a company's open-source review asks for: log lines a SIEM can read, a findings file for auditors, versioned output files, onboarding templates, and a signed, pinned release pipeline. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==0.8.0"`, or pull `ghcr.io/morpheuslord/cloudg:0.8.0`.
+
+Security:
+
+Eight issues in `cloudg mcp serve`, all affecting 0.6.0 to 0.7.1. Each one, with what to do on an older release, is on the [security advisories page](https://morpheuslord.github.io/cloudg/security-advisories/).
+
+- Handler errors no longer send the exception text to the client: it gets a fixed message with an `error_ref`, and the traceback is logged under the same ref (CLOUDG-2026-001).
+- Loading a scanner directory, from the MCP server and the CLI alike, no longer follows symlinks, and the MCP server limits depth, entries and report files and checks every file against the allowed roots (CLOUDG-2026-002).
+- An empty `--host` is refused instead of binding every interface while counting as loopback (CLOUDG-2026-003).
+- HTTP on a non-loopback host without `--auth-token` is refused on every flavor (CLOUDG-2026-004).
+- Resource access rules see the real-name URI as well as the pseudonymised one (CLOUDG-2026-005), and cached resource reads go through the same check (CLOUDG-2026-006).
+- SPARQL queries run in a worker that is killed shortly after the deadline, at most two per server and one per principal (CLOUDG-2026-007).
+- With tokens configured, a session id that is not bound to its caller gets 404, and SSE session ids are bound too (CLOUDG-2026-008).
+
+Supply chain:
+
+- The container image is built for `linux/amd64` and `linux/arm64`, signed with cosign in keyless mode, and published with an SBOM and `mode=max` build provenance. `cosign verify` and the SBOM lookup are in the Docker guide. 0.7.1 and older images are amd64 only and unsigned.
+- Everything the image installs is pinned. The Python base image, `aquasec/trivy:0.77.0` and `ghcr.io/astral-sh/uv:0.13.12` are pinned by tag and multi-arch digest, Prowler to 5.53.0 and Checkov to 3.4.14. Trivy is copied from its image instead of piping `install.sh` from Trivy's `main` branch into `sh`. Image labels follow the `org.opencontainers.image.*` keys, with the version and commit filled in at build time.
+- `uv.lock` is committed. The image installs cloudg's dependencies from it with hashes checked (`uv export --frozen`, then `uv pip install --require-hashes`), and CI installs with `uv sync --locked`, so a stale lock fails the build.
+- Every action in every workflow is pinned to a commit SHA, Dependabot watches the uv, GitHub Actions and Docker dependencies weekly, and an OpenSSF Scorecard workflow publishes the project's score. CI tests Python 3.11, 3.12, 3.13 and 3.14.
+
+Added:
+
+- `--log-format json`, a root option (also `log_format` in `config.yaml` or the `CLOUDG_LOG_FORMAT` environment variable), writes each log record to stderr as one line of JSON: `timestamp` in UTC, `level`, `logger`, `message`, the traceback as `exc_info` when there is one, and any fields passed with `extra=`. `--log-file` gets the same lines. When stdout carries JSON as well (`--json`, every `cloudg mcp` command), the banner and progress output are muted so stderr holds log lines only, and a fatal error arrives as an `ERROR` record. `text` stays the default.
+- `findings.csv`, one row per finding for auditors and spreadsheets. `cloudg report --format csv`, `cloudg ingest --format csv`, `cloudg gate --csv FILE` and `csv` in `report.formats` (for `cloudg run` and `CloudGEngine`) write it. The 16 columns are fixed and new ones only ever go at the end; lists are joined with `;`; the file is UTF-8 with a byte order mark so Excel reads accents and CJK text correctly. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel, LibreOffice and Google Sheets show it as text instead of running it. From Python it is `cloudg.renderers.csv_export.CSVExporter`.
+- `"schema_version": "1.0"` as the first key of every JSON object cloudg writes for other programs: `findings.json`, `inventory-<provider>.json`, `inventory-map.json`, `inventory-graph.json`, `inventory-dependencies.json`, `inventory-organization.json`, `asset-map.json`, `compliance-map.json`, `rag_metadata_index.json`, and the output of `cloudg deps --json` and `cloudg gate --json`. `raw-findings.json` is still a bare list and has none. Everything that reads these files back (`cloudg report`, `cloudg gate`, `cloudg map --findings`, `cloudg scan --assets`, `InventoryResult.load()`, the MCP workspace) accepts them with or without the key, reads a newer minor version as is, and logs a warning for a major version it does not know. The rules are under "Versioning of output files" in the inventory reference.
+
+- Three guides under Operate. Corporate networks covers proxies and TLS-inspecting proxies: which variable each SDK and scanner reads (gRPC, and so GCP Cloud Asset Inventory, only reads the lowercase `https_proxy`), and how to mount a company CA into the container. Data handling answers the usual vendor questionnaire: no telemetry from cloudg, what Trivy and Checkov fetch and how to turn that off, and which output files hold sensitive data. Onboarding templates walks through the new `deploy/onboarding/` files.
+- `deploy/onboarding/`: a CloudFormation template for a read-only role (SecurityAudit and ViewOnlyAccess, trusted by GitHub OIDC, ready for a service-managed StackSet), and `az` and `gcloud` scripts that set up Reader and Cloud Asset Viewer access with GitHub workload identity federation.
+
+Fixed:
+
+- Parliament, the IAM policy linter, failed to import with `No module named 'pkg_resources'` in fresh installs and in the published images, so its checks were skipped with a warning. cloudg now gives parliament the one `pkg_resources` call it makes while it imports, so it works without setuptools, whose releases that still ship `pkg_resources` have known advisories.
+- The IAM linter stopped at the first policy with an unexpected shape (a `Statement` that is a string or number, a list of strings, a numeric `Action`) and skipped every policy after it. Those statements are now skipped, a policy that is not a JSON object is recorded as a failure (raised under `--strict`), and the rest are still checked. Parliament findings whose detail is a list or object are kept instead of being dropped.
+
+Changed:
+
+- `cloudg mcp serve` refuses HTTP on a non-loopback `--host` without `--auth-token`. The new `--allow-unauthenticated` flag (`CLOUDG_MCP_ALLOW_UNAUTHENTICATED`) allows it for a server behind an authenticating proxy, and every flavor logs a warning when it runs that way. An empty `--host` and an `--auth-token` that contains whitespace are refused, and `--registry` only calls `Registry` subclasses and functions annotated `-> Registry` or marked `cloudg_registry_factory = True`.
+- `sparql_query` calls over the concurrency limit fail at once with a busy error (-31029) instead of queueing.
+- `cloudg ingest`, `cloudg report -i` and `parse_report` skip symlinks inside a report directory, with a warning. A report file that is not valid UTF-8 is skipped instead of stopping the whole directory.
+- Python API: `create_layer_from_options` also takes a `LayerBuildOptions`; `Registry.tool()`, `prompt()`, `resource()` and `resource_template()` take typed keyword options; `AzureDeepInventoryCollector` takes `use_resource_graph` as a keyword option, not a fourth positional argument; `ScoutSuiteScanner` takes `timeout_seconds`, `env`, `regions` and `strict` as keyword-only options. Keyword calls work as before.
+- cloudg needs Python 3.11.5 or newer (was 3.11). The `full` extra now requires soupsieve 4.0 or newer, which drops versions with known advisories, and soupsieve 4 does not install on older 3.11 releases.
+- `--format all`, the default of `cloudg report` and `cloudg ingest`, now also writes `findings.csv`. `report.formats` does not list `csv` by default, so `cloudg run` writes the same files as before.
+- The README, the PyPI page and the installation guide start from the published packages, `pipx install "cloudg[all]"` and `ghcr.io/morpheuslord/cloudg`, with the source checkout moved to a contributing section. The README shows PyPI, CI, OpenSSF Scorecard and OpenSSF Best Practices badges.
+- SECURITY.md lists 0.8.x as supported and sets response times: an acknowledgement within 3 business days, an assessment within 7, and a fix within 30 days for high and critical reports or 90 days for the rest. Fixes are published as GitHub security advisories, with a CVE through GitHub's CNA when the issue has real impact.
+
 ## 0.7.1 (2026-11-05)
 
 A security release for the publishing pipeline and the dependency floors, and cloudg in CI: a severity gate, SARIF output and a GitHub Action. Upgrade with the extras you use, for example `pip install -U "cloudg[aws,gcp]==0.7.1"`, so pip lifts the dependencies below as well.

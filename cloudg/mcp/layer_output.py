@@ -20,7 +20,9 @@ from __future__ import annotations
 import base64
 import dataclasses
 import json
+import logging
 import re
+import secrets
 from typing import TYPE_CHECKING, Any, Iterable
 
 from pydantic import BaseModel
@@ -60,6 +62,7 @@ __all__ = [
     "shape_tool_result",
     "transform_error",
     "transform_links",
+    "wrap_handler_exception",
 ]
 
 #: ``_meta`` key of a TextContent / TextResourceContents whose text is
@@ -73,6 +76,13 @@ _JSON_BLOCK_HEADING = "Context for this task (JSON):\n```json\n"
 #: Restored values shorter than this are not swapped back (too ambiguous).
 _MIN_RESTORED_LEN = 3
 _TRUNCATED_NOTE = "\n... [truncated by cloudg mcp layer]"
+#: What the client sees for an unexpected handler exception. The real text
+#: stays in the server log under the same ref.
+_INTERNAL_ERROR = (
+    "{kind} failed with an internal error (ref {ref}). The server log has the details."
+)
+
+logger = logging.getLogger("cloudg.mcp")
 
 
 def jsonable(value: Any) -> Any:
@@ -243,10 +253,19 @@ def transform_error(scope: OutputScope, exc: MCPLayerError) -> MCPLayerError:
     return exc
 
 
-def wrap_handler_exception(scope: OutputScope, exc: Exception) -> MCPLayerError:
-    """A transformed :class:`MCPLayerError` (internal error) for an
-    unexpected handler exception; its text often quotes identifiers."""
-    return transform_error(scope, MCPLayerError(f"{type(exc).__name__}: {exc}"))
+def wrap_handler_exception(kind: str, name: str, exc: BaseException) -> MCPLayerError:
+    """An internal :class:`MCPLayerError` for an unexpected handler exception.
+
+    Exception text can quote file paths, ARNs or library internals that no
+    output transform knows about, so the client only gets a fixed message
+    and a short random ref. The full exception goes to the server log at
+    ERROR under the same ref, so an operator can find it from a bug report.
+    """
+    ref = secrets.token_hex(4)
+    logger.error("%s %s failed (ref %s)", kind.capitalize(), name, ref, exc_info=exc)
+    message = _INTERNAL_ERROR.format(kind=kind.capitalize(), ref=ref)
+    # "error_ref", not "ref": strict profiles pseudonymise a bare "ref" key
+    return MCPLayerError(message, data={"error_ref": ref})
 
 
 def error_result(scope: OutputScope, message: str, code: Any, data: Any = None) -> ToolResult:

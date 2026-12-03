@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-from html import escape
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader
 
+from cloudg.renderers.html_fallback import FallbackReport
 from cloudg.renderers.iso_scene import build_scene
 from cloudg.schema.models import ScanResult
 
@@ -59,6 +59,7 @@ _FIGURE_HOST = (
     " (window.HAIRLINE_FIGURES = window.HAIRLINE_FIGURES || {})[spec.name] = spec; };\n"
 )
 
+_VPC_TYPES = ("VPC", "VNET")
 _SEVERITY_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 
 
@@ -226,65 +227,18 @@ class HTMLReportGenerator:
         scan_result: ScanResult,
         graph_json: dict[str, Any] | None,
     ) -> dict[str, Any]:
-        """Prepare data for template rendering."""
-        # Severity breakdown
-        severity_counts = self._count_severities(scan_result)
+        """Prepare data for template rendering.
 
-        # Resource type breakdown
-        resource_types = self._count_resource_types(scan_result)
-
-        # Source tool breakdown
-        source_tools = self._count_source_tools(scan_result)
-
-        # Compliance framework summary
-        compliance_summary = self._summarise_compliance(scan_result)
-
-        # Findings per resource (for topology badges)
+        Most values go to the page twice: as they are, for the template's
+        own markup, and as ``<name>_json`` for its scripts.
+        """
         findings_per_resource = self._count_findings_per_resource(scan_result)
-
-        # Build hierarchical topology data
-        hierarchy = self._build_hierarchy(scan_result, findings_per_resource)
-
-        # Enrich graph with findings as nodes + ontology edges
-        enriched_graph = self._enrich_graph_with_findings(
-            graph_json or {"nodes": [], "links": []},
-            scan_result,
-        )
-
-        try:
-            scene: dict[str, Any] = build_scene(scan_result, graph_json)
-        except Exception as exc:  # the map must never cost the reader the report
-            logger.warning("Isometric map could not be laid out: %s", exc)
-            scene = {"error": str(exc)}
-
-        assets = scan_result.assets
-        clean = sum(
-            1
-            for a in assets
-            if not findings_per_resource.get(a.id) and not findings_per_resource.get(a.arn or "")
-        )
-        summary = {
-            "providers": sorted({a.provider.value for a in assets}),
-            "accounts": sorted({a.account_id for a in assets if a.account_id}),
-            "regions": sorted({a.region for a in assets if a.region and a.region != "global"}),
-            "exposed": sum(1 for a in assets if a.is_internet_exposed),
-            "clean": clean,
-            "edges": len(scan_result.edges),
-            "version": _version(),
-        }
-        top_risks = sorted(
-            range(len(scan_result.findings)),
-            key=lambda i: (
-                _SEVERITY_RANK.get(scan_result.findings[i].severity.value, 5),
-                -(scan_result.findings[i].risk_score or 0),
-            ),
-        )[:6]
-
-        return {
+        summary = self._summarise_estate(scan_result, findings_per_resource)
+        data: dict[str, Any] = {
             "summary": summary,
             "summary_json": script_json(summary),
-            "top_risks_json": script_json(top_risks),
-            "scene_json": script_json(scene),
+            "top_risks_json": script_json(self._top_risks(scan_result)),
+            "scene_json": script_json(self._scene(scan_result, graph_json)),
             "scan_id": scan_result.scan_id,
             "provider": scan_result.provider.value if scan_result.provider else "Multi-Cloud",
             "account_id": scan_result.account_id or "N/A",
@@ -292,24 +246,76 @@ class HTMLReportGenerator:
             "completed_at": str(scan_result.completed_at),
             "total_assets": len(scan_result.assets),
             "total_findings": len(scan_result.findings),
-            "severity_counts": severity_counts,
-            "severity_counts_json": script_json(severity_counts),
-            "resource_types": resource_types,
-            "resource_types_json": script_json(resource_types),
-            "source_tools": source_tools,
-            "source_tools_json": script_json(source_tools),
-            "compliance_summary": compliance_summary,
-            "compliance_summary_json": script_json(compliance_summary),
-            "findings": [f.model_dump(mode="json") for f in scan_result.findings],
-            "findings_json": script_json([f.model_dump(mode="json") for f in scan_result.findings]),
-            "assets": [a.model_dump(exclude={"raw_data"}, mode="json") for a in scan_result.assets],
-            "assets_json": script_json(
-                [a.model_dump(exclude={"raw_data"}, mode="json") for a in scan_result.assets]
-            ),
-            "graph_json": script_json(enriched_graph),
-            "hierarchy_json": script_json(hierarchy),
-            "findings_per_resource_json": script_json(findings_per_resource),
         }
+        paired = {
+            "severity_counts": self._count_severities(scan_result),
+            "resource_types": self._count_resource_types(scan_result),
+            "source_tools": self._count_source_tools(scan_result),
+            "compliance_summary": self._summarise_compliance(scan_result),
+            "findings": [f.model_dump(mode="json") for f in scan_result.findings],
+            "assets": [a.model_dump(exclude={"raw_data"}, mode="json") for a in scan_result.assets],
+        }
+        for name, value in paired.items():
+            data[name] = value
+            data[f"{name}_json"] = script_json(value)
+        # The D3 graph also shows findings and frameworks as nodes of their own
+        enriched_graph = self._enrich_graph_with_findings(
+            graph_json or {"nodes": [], "links": []}, scan_result
+        )
+        data["graph_json"] = script_json(enriched_graph)
+        data["hierarchy_json"] = script_json(
+            self._build_hierarchy(scan_result, findings_per_resource)
+        )
+        data["findings_per_resource_json"] = script_json(findings_per_resource)
+        return data
+
+    def _scene(self, scan_result: ScanResult, graph_json: dict[str, Any] | None) -> dict[str, Any]:
+        """The isometric map's scene, or the reason it could not be laid out."""
+        try:
+            return build_scene(scan_result, graph_json)
+        except Exception as exc:  # the map must never cost the reader the report
+            logger.warning("Isometric map could not be laid out: %s", exc)
+            return {"error": str(exc)}
+
+    def _summarise_estate(
+        self,
+        scan_result: ScanResult,
+        findings_per_resource: dict[str, dict[str, int]],
+    ) -> dict[str, Any]:
+        """The headline numbers above the map: providers, accounts, exposure and so on."""
+        assets = scan_result.assets
+        return {
+            "providers": sorted({a.provider.value for a in assets}),
+            "accounts": sorted({a.account_id for a in assets if a.account_id}),
+            "regions": sorted({a.region for a in assets if a.region and a.region != "global"}),
+            "exposed": sum(1 for a in assets if a.is_internet_exposed),
+            "clean": self._count_clean(scan_result, findings_per_resource),
+            "edges": len(scan_result.edges),
+            "version": _version(),
+        }
+
+    def _count_clean(
+        self,
+        scan_result: ScanResult,
+        findings_per_resource: dict[str, dict[str, int]],
+    ) -> int:
+        """How many assets have no finding against them, by id or by ARN."""
+        return sum(
+            1
+            for a in scan_result.assets
+            if not findings_per_resource.get(a.id) and not findings_per_resource.get(a.arn or "")
+        )
+
+    def _top_risks(self, scan_result: ScanResult) -> list[int]:
+        """Indexes of the six worst findings: highest severity, then highest risk score."""
+        findings = scan_result.findings
+        return sorted(
+            range(len(findings)),
+            key=lambda i: (
+                _SEVERITY_RANK.get(findings[i].severity.value, 5),
+                -(findings[i].risk_score or 0),
+            ),
+        )[:6]
 
     def _count_severities(self, scan_result: ScanResult) -> dict[str, int]:
         """Count findings per severity level."""
@@ -425,22 +431,30 @@ class HTMLReportGenerator:
 
         for asset in scan_result.assets:
             asset_data = self._asset_tree_data(asset, findings_per_resource)
-            region = asset.region or "global"
-            vpc_id = asset.metadata.get("vpc_id", "")
-            subnet_id = asset.metadata.get("subnet_id", "")
-
-            if asset.asset_type.value in ("VPC", "VNET"):
-                vpc_id = asset.metadata.get("vpc_id", asset.name)
-                regions[region][vpc_id]["_vpc_meta"] = []  # type: ignore[assignment]
-                regions[region][vpc_id]["_vpc_meta"].append(asset_data)
-            elif asset.asset_type.value == "SUBNET":
-                regions[region][vpc_id or "_no_vpc"][subnet_id or asset.name].append(asset_data)
-            elif vpc_id or subnet_id:
-                regions[region][vpc_id or "_no_vpc"][subnet_id or "_no_subnet"].append(asset_data)
-            else:
+            location = self._location_of(asset)
+            if location is None:
                 ungrouped.append(asset_data)
+                continue
+            vpc_key, subnet_key = location
+            vpc = regions[asset.region or "global"][vpc_key]
+            if asset.asset_type.value in _VPC_TYPES:
+                vpc["_vpc_meta"] = []  # a VPC's own entry replaces any earlier one
+            vpc[subnet_key].append(asset_data)
 
         return regions, ungrouped
+
+    @staticmethod
+    def _location_of(asset: Any) -> tuple[str, str] | None:
+        """The (VPC, subnet) keys an asset files under, or None when it names neither."""
+        vpc_id = asset.metadata.get("vpc_id", "")
+        subnet_id = asset.metadata.get("subnet_id", "")
+        if asset.asset_type.value in _VPC_TYPES:
+            return asset.metadata.get("vpc_id", asset.name), "_vpc_meta"
+        if asset.asset_type.value == "SUBNET":
+            return vpc_id or "_no_vpc", subnet_id or asset.name
+        if vpc_id or subnet_id:
+            return vpc_id or "_no_vpc", subnet_id or "_no_subnet"
+        return None
 
     def _asset_tree_data(
         self,
@@ -572,89 +586,12 @@ class HTMLReportGenerator:
             )
 
     def _fallback_report(self, data: dict[str, Any]) -> str:
-        """Generate a simple fallback HTML report if Jinja2 template is missing.
+        """A simple HTML report for when the Jinja2 template is missing or fails.
 
-        Every value is HTML-escaped: titles, resource IDs and remediation
-        text come from scanner output.
+        See :class:`~cloudg.renderers.html_fallback.FallbackReport`; every
+        value on it is HTML-escaped.
         """
-        findings_rows = ""
-        for f in data["findings"]:
-            sev = str(f.get("severity", "INFO"))
-            sev_class = {
-                "CRITICAL": "color:#E74C3C;font-weight:bold",
-                "HIGH": "color:#E67E22;font-weight:bold",
-                "MEDIUM": "color:#F1C40F",
-                "LOW": "color:#3498DB",
-                "INFO": "color:#95A5A6",
-            }.get(sev, "")
-            resource = f.get("resource_arn") or f.get("resource_id") or ""
-            remediation = str(f.get("remediation") or "")[:100]
-            findings_rows += f"""
-                <tr>
-                    <td style="{sev_class}">{escape(sev)}</td>
-                    <td>{escape(str(f.get("title") or ""))}</td>
-                    <td><code>{escape(str(resource))}</code></td>
-                    <td>{escape(str(f.get("source_tool") or ""))}</td>
-                    <td>{escape(remediation)}</td>
-                </tr>"""
-        scan_id = escape(str(data["scan_id"]))
-        provider = escape(str(data["provider"]))
-        account_id = escape(str(data["account_id"]))
-
-        return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CloudG Security Report</title>
-<style>
-    * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-    body {{ font-family: 'Inter', -apple-system, sans-serif; background: #0F172A; color: #E2E8F0; }}
-    .container {{ max-width: 1400px; margin: 0 auto; padding: 20px; }}
-    h1 {{ color: #F8FAFC; margin-bottom: 8px; font-size: 28px; }}
-    .subtitle {{ color: #94A3B8; margin-bottom: 30px; }}
-    .cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 30px; }}
-    .card {{
-        background: #1E293B; border-radius: 12px; padding: 20px;
-        border: 1px solid #334155;
-    }}
-    .card h3 {{ color: #94A3B8; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }}
-    .card .value {{ font-size: 36px; font-weight: 700; color: #F8FAFC; margin-top: 8px; }}
-    .card.critical .value {{ color: #EF4444; }}
-    .card.high .value {{ color: #F97316; }}
-    .card.medium .value {{ color: #EAB308; }}
-    table {{
-        width: 100%; border-collapse: collapse; background: #1E293B;
-        border-radius: 12px; overflow: hidden; margin-top: 20px;
-    }}
-    th {{ background: #334155; color: #94A3B8; padding: 12px 16px; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }}
-    td {{ padding: 12px 16px; border-bottom: 1px solid #334155; font-size: 14px; }}
-    tr:hover {{ background: #334155; }}
-    code {{ background: #334155; padding: 2px 6px; border-radius: 4px; font-size: 12px; }}
-    h2 {{ color: #F8FAFC; margin: 30px 0 10px; }}
-</style>
-</head>
-<body>
-<div class="container">
-    <h1>☁️ CloudG Security Report</h1>
-    <p class="subtitle">Scan ID: {scan_id} | Provider: {provider} | Account: {account_id}</p>
-
-    <div class="cards">
-        <div class="card"><h3>Total Assets</h3><div class="value">{data["total_assets"]}</div></div>
-        <div class="card"><h3>Total Findings</h3><div class="value">{data["total_findings"]}</div></div>
-        <div class="card critical"><h3>Critical</h3><div class="value">{data["severity_counts"].get("CRITICAL", 0)}</div></div>
-        <div class="card high"><h3>High</h3><div class="value">{data["severity_counts"].get("HIGH", 0)}</div></div>
-        <div class="card medium"><h3>Medium</h3><div class="value">{data["severity_counts"].get("MEDIUM", 0)}</div></div>
-    </div>
-
-    <h2>Security Findings</h2>
-    <table>
-        <thead><tr><th>Severity</th><th>Title</th><th>Resource</th><th>Source</th><th>Remediation</th></tr></thead>
-        <tbody>{findings_rows}</tbody>
-    </table>
-</div>
-</body>
-</html>"""
+        return FallbackReport(data).render()
 
 
 def _version() -> str:

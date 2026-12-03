@@ -1,0 +1,413 @@
+<h3 id="cloudg.schema.models.Finding" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">Finding</span>
+
+
+<a href="#cloudg.schema.models.Finding" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L348" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>Normalised security or governance finding.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="cloudg.schema.models.Finding.risk_score" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">risk_score</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#cloudg.schema.models.Finding.risk_score" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L368" title="View the source on GitHub" rel="noopener">source</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">risk_score</span><span class="p">:</span> <span class="n"><span title="float">float</span></span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Composite risk score (0-10) based on severity + CVSS.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.CloudAsset" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">CloudAsset</span>
+
+
+<a href="#cloudg.schema.models.CloudAsset" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L299" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>Normalised cloud resource representation.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="cloudg.schema.models.CloudAsset.display_id" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">display_id</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#cloudg.schema.models.CloudAsset.display_id" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L317" title="View the source on GitHub" rel="noopener">source</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">display_id</span><span class="p">:</span> <span class="n"><span title="str">str</span></span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return the best identifier for display.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.NetworkEdge" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">NetworkEdge</span>
+
+
+<a href="#cloudg.schema.models.NetworkEdge" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L324" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>Directed edge representing a network relationship or access path.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.ComplianceResult" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">ComplianceResult</span>
+
+
+<a href="#cloudg.schema.models.ComplianceResult" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L385" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>Mapping of a finding to a compliance framework control.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.ScanResult" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">ScanResult</span>
+
+
+<a href="#cloudg.schema.models.ScanResult" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L399" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>Aggregate pipeline output container.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="cloudg.schema.models.ScanResult.summary" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">summary</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#cloudg.schema.models.ScanResult.summary" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L416" title="View the source on GitHub" rel="noopener">source</a></h4>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">summary</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Quick summary statistics.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.Severity" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">Severity</span>
+
+
+<a href="#cloudg.schema.models.Severity" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L18" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="str">str</span></code>, <code><span title="enum.Enum">Enum</span></code></p>
+
+
+
+        <p>Finding severity levels.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.CloudProvider" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">CloudProvider</span>
+
+
+<a href="#cloudg.schema.models.CloudProvider" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L28" title="View the source on GitHub" rel="noopener">source</a></h3>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="str">str</span></code>, <code><span title="enum.Enum">Enum</span></code></p>
+
+
+
+        <p>Supported cloud providers.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="cloudg.schema.models.ComplianceStatus" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">ComplianceStatus</span>
+
+
+<a href="#cloudg.schema.models.ComplianceStatus" class="headerlink" title="Permanent link">&para;</a><a class="doc-source-link" href="https://github.com/morpheuslord/cloudg/blob/main/cloudg/schema/models.py#L278" title="View the source on GitHub" rel="noopener">source</a></h3>

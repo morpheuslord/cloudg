@@ -338,7 +338,7 @@ The project list is `project_ids`. When it is empty, cloudg uses the default pro
 
 ## Least-privilege permissions
 
-cloudg only reads. Grant read-only roles at the widest scope you want mapped, and nothing else.
+cloudg only reads. Grant read-only roles at the widest scope you want mapped, and nothing else. The [onboarding templates](onboarding.md) create exactly these grants, with GitHub Actions OIDC trust, for each cloud.
 
 | Provider | Grant | Notes |
 |---|---|---|
@@ -383,5 +383,9 @@ Other messages you may see are `AWS auth: direct access keys`, `AWS auth: web id
 -   [**Docker**](docker.md)
 
     Mounting credentials into the container.
+
+-   [**Onboarding templates**](onboarding.md)
+
+    CloudFormation and scripts that create the read-only identities.
 
 </div>

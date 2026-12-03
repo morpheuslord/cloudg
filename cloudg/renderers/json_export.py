@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from cloudg.schema.models import ScanResult
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,8 @@ class JSONExporter:
     """Exports scan results to a findings.json file.
 
     Contains: full asset inventory, all findings, edges, graph data,
-    compliance mappings (enough for `cloudg report -i` to rebuild the run).
+    compliance mappings (enough for `cloudg report -i` to rebuild the run),
+    under a top-level ``schema_version``.
     Timestamps in ``metadata`` are ISO 8601 strings, the format the
     findings and assets use; an unset value is JSON null.
     """
@@ -49,24 +51,27 @@ class JSONExporter:
         self._output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self._output_dir / filename
 
-        export_data = {
-            "metadata": {
-                "scan_id": scan_result.scan_id,
-                "provider": scan_result.provider.value if scan_result.provider else None,
-                "account_id": scan_result.account_id,
-                "region": scan_result.region,
-                "started_at": _iso(scan_result.started_at),
-                "completed_at": _iso(scan_result.completed_at),
-            },
-            "summary": scan_result.summary,
-            "assets": [
-                asset.model_dump(exclude={"raw_data"}, mode="json") for asset in scan_result.assets
-            ],
-            "findings": [finding.model_dump(mode="json") for finding in scan_result.findings],
-            "compliance": [result.model_dump(mode="json") for result in scan_result.compliance],
-            "edges": [edge.model_dump(mode="json") for edge in scan_result.edges],
-            "graph": graph_json or {"nodes": [], "links": []},
-        }
+        export_data = OUTPUT_SCHEMA.stamp(
+            {
+                "metadata": {
+                    "scan_id": scan_result.scan_id,
+                    "provider": scan_result.provider.value if scan_result.provider else None,
+                    "account_id": scan_result.account_id,
+                    "region": scan_result.region,
+                    "started_at": _iso(scan_result.started_at),
+                    "completed_at": _iso(scan_result.completed_at),
+                },
+                "summary": scan_result.summary,
+                "assets": [
+                    asset.model_dump(exclude={"raw_data"}, mode="json")
+                    for asset in scan_result.assets
+                ],
+                "findings": [finding.model_dump(mode="json") for finding in scan_result.findings],
+                "compliance": [result.model_dump(mode="json") for result in scan_result.compliance],
+                "edges": [edge.model_dump(mode="json") for edge in scan_result.edges],
+                "graph": graph_json or {"nodes": [], "links": []},
+            }
+        )
 
         with open(output_path, "w") as f:
             json.dump(export_data, f, indent=2, default=str)

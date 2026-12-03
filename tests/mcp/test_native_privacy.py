@@ -130,10 +130,11 @@ async def test_errors_never_echo_restored_values(client: _Client) -> None:
     res = await client.req("resources/read", {"uri": f"cloudg://test/echo/{token}"})
     assert token in res["error"]["message"] and "web-1" not in json.dumps(res)
 
-    # an unexpected handler exception: internal error, transformed text
+    # an unexpected handler exception: a generic internal error with a ref
     res = await client.req("resources/read", {"uri": f"cloudg://test/crash/{token}"})
     assert res["error"]["code"] == -32603
-    assert "ValueError" in res["error"]["message"] and "web-1" not in json.dumps(res)
+    assert "internal error (ref " in res["error"]["message"]
+    assert "ValueError" not in json.dumps(res) and "web-1" not in json.dumps(res)
 
     res = await client.req("prompts/get", {"name": "echo_prompt", "arguments": {"ref": token}})
     assert res["error"]["code"] == -32603 and "web-1" not in json.dumps(res)

@@ -12,6 +12,8 @@ package holds the provider-neutral half of the Azure inventory:
   :class:`CloudAsset` objects carrying typed ``metadata["relations"]`` and
   ``metadata["aliases"]`` for the
   :class:`~cloudg.inventory.linker.RelationshipLinker`.
+- :func:`collect_subscription_graph` (``collect``): runs the Resource
+  Graph queries of one subscription into a builder.
 - An extractor registry (``registry``) keyed by lowercase ARM resource
   type. Every row goes through the common extractors (identity, managedBy,
   parent / resource-group containment, private endpoint connections, PaaS
@@ -29,24 +31,33 @@ from __future__ import annotations
 
 # Importing the extractor modules registers their extractors.
 from cloudg.inventory.azure_graph import (  # noqa: F401
+    apim,
     compute,
     data_ml,
+    data_ml_stores,
+    data_ml_ai,
     data_security,
     edge,
     governance,
+    governance_roles,
+    governance_deployments,
     hybrid,
+    hybrid_dns,
+    hybrid_edge,
     integration,
+    messaging,
     network,
     ops,
+    ops_automation,
+    ops_backup,
+    ops_platform,
     security,
     web_containers,
+    web_sites,
 )
 from cloudg.inventory.azure_graph.arm_types import _ARM_TYPE_MAP, asset_type_from_arm
-from cloudg.inventory.azure_graph.builder import (
-    AzureAssetBuilder,
-    build_assets,
-    collect_subscription_graph,
-)
+from cloudg.inventory.azure_graph.builder import AzureAssetBuilder, build_assets
+from cloudg.inventory.azure_graph.collect import collect_subscription_graph
 from cloudg.inventory.azure_graph.helpers import (
     _GUID_TAIL_RE,
     _MAX_LIST,

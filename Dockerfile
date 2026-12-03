@@ -1,99 +1,95 @@
 # ═══════════════════════════════════════════════════════════════════
-# CloudG: multi-stage Dockerfile optimized for rapid prototyping
+# CloudG: multi-stage Dockerfile, builds for linux/amd64 and linux/arm64
 # ═══════════════════════════════════════════════════════════════════
 # Layer strategy (fastest → slowest to change):
 #   1. scanners: Prowler, Checkov, Trivy (rarely changes, cached)
-#   2. deps: Python dependencies from pyproject.toml (changes with deps)
+#   2. deps: Python dependencies from uv.lock (changes with deps)
 #   3. app: source code + templates (changes every edit, <5s rebuild)
+#
+# Every image below is pinned by tag and multi-arch digest, so a build
+# never pulls something nobody reviewed. Dependabot bumps the FROM lines.
 # ═══════════════════════════════════════════════════════════════════
 
+# ── Pinned images ──
+# All three stages start from this one base, so a bump is a one-line change
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
+FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+
+
 # ── Stage 1: Security Scanners (heavy, rarely changes) ──
-FROM python:3.12-slim AS scanners
+FROM base AS scanners
+
+ARG PROWLER_VERSION=5.53.0
+ARG CHECKOV_VERSION=3.4.14
 
 # hadolint ignore=DL3008 -- Debian slim package versions rotate out of the
 # archive; pinning them breaks rebuilds without improving reproducibility here
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc g++ libffi-dev curl && \
+    gcc g++ libffi-dev && \
     rm -rf /var/lib/apt/lists/*
-
-# Parliament (IAM linting), installed globally
-RUN pip install --no-cache-dir parliament==1.6.4
 
 # Prowler in isolated venv
 RUN python -m venv /opt/prowler && \
-    /opt/prowler/bin/pip install --no-cache-dir prowler
+    /opt/prowler/bin/pip install --no-cache-dir "prowler==${PROWLER_VERSION}"
 
 # Checkov in isolated venv
 RUN python -m venv /opt/checkov && \
-    /opt/checkov/bin/pip install --no-cache-dir checkov
-
-# Trivy CLI binary: detect architecture and install the correct binary
-RUN ARCH=$(dpkg --print-architecture) && \
-    echo "Installing Trivy for architecture: ${ARCH}" && \
-    curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin && \
-    trivy --version
+    /opt/checkov/bin/pip install --no-cache-dir "checkov==${CHECKOV_VERSION}"
 
 
-# ── Stage 2: Python Dependencies (changes only when pyproject.toml changes) ──
-FROM python:3.12-slim AS deps
+# ── Stage 2: Python Dependencies (changes only when uv.lock changes) ──
+FROM base AS deps
 
 WORKDIR /build
 
+# hadolint ignore=DL3008 -- see the scanners stage
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc g++ libffi-dev && \
     rm -rf /var/lib/apt/lists/*
 
-# uv: fast dependency resolution and installs
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=uv /uv /usr/local/bin/uv
 
-# Copy ONLY the dependency file: this layer is cached until deps change
-COPY pyproject.toml ./
-RUN uv pip install --system --no-cache -r pyproject.toml \
-    --extra aws --extra azure --extra gcp
+# Install exactly what uv.lock pins, hash-checked. --frozen reads the lock
+# as-is and never re-resolves (not --locked: publish.yml stamps the release
+# version into pyproject.toml first, and CI already checks the lock is current).
+COPY pyproject.toml uv.lock ./
+RUN uv export --frozen --no-dev --no-emit-project \
+        --extra aws --extra azure --extra gcp -o /tmp/requirements.txt && \
+    uv pip install --system --no-cache --require-hashes -r /tmp/requirements.txt
 
 
 # ── Stage 3: Application (changes every code edit, instant rebuild) ──
-FROM python:3.12-slim
-
-LABEL maintainer="CloudG Team"
-LABEL description="Cloud Infrastructure Mapping & Security Intelligence Agent"
+FROM base
 
 WORKDIR /app
 
-# System utils, including libffi for C-extensions used by checkov/prowler
+# hadolint ignore=DL3008 -- see the scanners stage
 RUN apt-get update && apt-get install -y --no-install-recommends \
     graphviz libffi8 && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy Python packages from deps stage (cached unless pyproject.toml changes)
+# Python packages and uv from the deps stage
 COPY --from=deps /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=deps /usr/local/bin /usr/local/bin
 
-# Copy scanners from scanner stage (cached unless scanner stage changes)
-# Copy the full venvs so their internal site-packages and Python are intact
+# Scanners: the full venvs keep their own site-packages intact. Trivy comes
+# from its pinned image; BuildKit picks the binary for the target platform.
 COPY --from=scanners /opt/prowler /opt/prowler
 COPY --from=scanners /opt/checkov /opt/checkov
-COPY --from=scanners /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 
-# Create CLI symlinks so 'checkov' and 'prowler' are on PATH
+# Put 'checkov' and 'prowler' on PATH
 RUN ln -sf /opt/prowler/bin/prowler /usr/local/bin/prowler && \
     ln -sf /opt/checkov/bin/checkov /usr/local/bin/checkov
 
-# Verify all scanner tools are accessible
-RUN echo "=== Verifying scanner installations ===" && \
-    prowler --version  || echo "WARNING: prowler not working" && \
-    checkov --version  || echo "WARNING: checkov not working" && \
-    trivy --version    || echo "WARNING: trivy not working" && \
-    echo "=== Scanner verification complete ==="
-
-# Parliament (IAM linting): small pure-Python package, pinned like the builder stage
-RUN pip install --no-cache-dir parliament==1.6.4
+# Fail the build if any scanner is broken
+RUN prowler --version && checkov --version && trivy --version
 
 # ── Everything below here rebuilds on every code change (fast) ──
 
 # Copy source code last: only this layer busts cache on code edits
 # (templates, rules and policies ship inside the cloudg package)
-COPY --from=deps /usr/local/bin/uv /usr/local/bin/uv
 COPY cloudg/ ./cloudg/
 COPY pyproject.toml README.md ./
 # The package readme rendered on PyPI (pyproject's readme), and the two
@@ -101,7 +97,7 @@ COPY pyproject.toml README.md ./
 # wheel): hatchling refuses to build without any of them
 COPY docs/PYPI.md docs/DOCUMENTATION.md docs/INVENTORY_REFERENCE.md ./docs/
 
-# Install cloudg package (no-deps since deps are already installed from stage 2)
+# Install cloudg itself; its dependencies came from the lock in stage 2
 RUN uv pip install --system --no-cache --no-deps .
 
 # Reports output directory
@@ -115,6 +111,19 @@ ENV HOME=/home/cloudg
 
 # The CLI is the only surface, so a version probe is the health signal (CKV_DOCKER_2)
 HEALTHCHECK --interval=5m --timeout=30s CMD ["cloudg", "--version"]
+
+# OCI labels last, so a new version or commit does not bust the layer cache.
+# publish.yml passes both as build args.
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="cloudg" \
+      org.opencontainers.image.description="Multi-cloud infrastructure mapping, knowledge graphs and security intelligence for AWS, Azure and GCP" \
+      org.opencontainers.image.source="https://github.com/morpheuslord/cloudg" \
+      org.opencontainers.image.url="https://github.com/morpheuslord/cloudg" \
+      org.opencontainers.image.documentation="https://morpheuslord.github.io/cloudg/" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
 
 ENTRYPOINT ["cloudg"]
 CMD ["--help"]

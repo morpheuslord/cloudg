@@ -2,25 +2,80 @@
 
 ## Supported versions
 
+Only the latest minor release gets security fixes. When 0.9.0 ships, 0.8.x
+stops getting them.
+
 | Version | Supported |
 |---|---|
-| 0.3.x | yes |
-| < 0.3 | no |
+| 0.8.x | yes |
+| < 0.8 | no |
 
 ## Reporting a vulnerability
 
 If you find a vulnerability in cloudg itself (credential handling, report
-rendering, the way scanner output is parsed, anything else), please report it
-privately:
+rendering, the way scanner output is parsed, the MCP server, anything else),
+please report it privately:
 
-* GitHub: use "Report a vulnerability" under the Security tab of this
-  repository (private vulnerability reporting), or
+* GitHub (preferred): use "Report a vulnerability" under the Security tab of
+  this repository. Private vulnerability reporting keeps the report and the
+  fix in one private advisory until it is published.
 * Email: the address listed for the maintainer on
-  [PyPI](https://pypi.org/project/cloudg/)
+  [PyPI](https://pypi.org/project/cloudg/), if you cannot use GitHub.
 
-Please include a description, steps to reproduce, and the version or commit
-you tested. You can expect an acknowledgement within a few days. Please give
-me a reasonable window to ship a fix before disclosing publicly.
+Please do not open a public issue or pull request for a vulnerability.
+
+Include a description, steps to reproduce, and the version or commit you
+tested. A proof of concept helps a lot, but a clear description is enough to
+start.
+
+## What happens after you report
+
+cloudg is maintained by one person, so these are targets, not guarantees. I
+will tell you if one is going to slip.
+
+| Step | Target |
+|---|---|
+| Acknowledgement | within 3 business days |
+| Initial assessment (confirmed or not, and a severity) | within 7 days |
+| Fix released, high or critical severity | within 30 days |
+| Fix released, medium or low severity | within 90 days |
+
+Disclosure is coordinated. I work on the fix in a private advisory, you can
+follow along and test it there, and the advisory is published together with
+the release that fixes the issue. Please keep the details private until then,
+or until we agree on a date if the fix takes longer than planned.
+
+Fixes are published as
+[GitHub Security Advisories](https://github.com/morpheuslord/cloudg/security/advisories)
+on this repository. For anything with real impact I request a CVE through
+GitHub's CNA, so the advisory also shows up in Dependabot alerts and the OSV
+database that pip-audit reads. Reporters are credited in the advisory unless
+they would rather not be.
+
+## Published advisories
+
+Fixed issues are listed, with the releases they affect and what to do
+before upgrading, on the
+[security advisories page](https://morpheuslord.github.io/cloudg/security-advisories/).
+
+## Verifying releases
+
+Releases are built and published by the `publish.yml` workflow in this
+repository, not from a laptop.
+
+* PyPI: the `cloudg` package is uploaded with trusted publishing (OpenID
+  Connect between GitHub Actions and PyPI), so there is no long-lived PyPI
+  token to steal. Each file carries a PyPI attestation that ties it to this
+  repository and workflow. PyPI shows it under the file's provenance details.
+* Container image: from 0.8.0 on, `ghcr.io/morpheuslord/cloudg` is signed
+  with cosign in keyless mode and carries an SBOM and SLSA build provenance.
+  0.7.1 and earlier images are not signed. To check a signature:
+
+```bash
+cosign verify ghcr.io/morpheuslord/cloudg:<version> \
+  --certificate-identity-regexp 'https://github.com/morpheuslord/cloudg/.github/workflows/publish.yml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
 ## Scope notes
 

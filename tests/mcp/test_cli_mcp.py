@@ -97,7 +97,8 @@ def test_call_and_read(tmp_path: Path) -> None:
     ) == {"text": "stdin"}
 
     failed = run("call", "fail", *REG)
-    assert failed.exit_code == 1 and "boom" in failed.stdout
+    assert failed.exit_code == 1 and "internal error (ref " in failed.stdout
+    assert "boom" not in failed.stdout  # the raw exception text stays in the log
     unknown = CliRunner().invoke(mcp_group, ["call", "nope", *REG])
     assert unknown.exit_code == 1 and "Unknown tool" in unknown.output
     bad_json = CliRunner().invoke(mcp_group, ["call", "echo", "--args", "{nope", *REG])

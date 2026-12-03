@@ -3,9 +3,12 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/cloudg/"><img src="https://img.shields.io/pypi/v/cloudg" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/cloudg/"><img src="https://img.shields.io/pypi/pyversions/cloudg" alt="Python versions"></a>
+  <a href="https://github.com/morpheuslord/cloudg/actions/workflows/cloudg.yml"><img src="https://github.com/morpheuslord/cloudg/actions/workflows/cloudg.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/morpheuslord/cloudg"><img src="https://api.scorecard.dev/projects/github.com/morpheuslord/cloudg/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/17439"><img src="https://www.bestpractices.dev/projects/17439/badge" alt="OpenSSF Best Practices"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/version-0.7.1-4c1.svg" alt="Version 0.7.1">
   <a href="https://github.com/astral-sh/uv"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json" alt="uv"></a>
 </p>
 
@@ -30,13 +33,25 @@ Want an AI agent to work with all of it? `cloudg mcp serve` turns cloudg into an
 
 ## Quick start
 
-```bash
-git clone https://github.com/morpheuslord/cloudg.git
-cd cloudg
+cloudg is on PyPI. Install it as a standalone CLI with pipx:
 
-uv venv && source .venv/bin/activate
-uv pip install -e ".[all,dev]"
+```bash
+pipx install "cloudg[all]"
 ```
+
+or with uv: `uv tool install "cloudg[all]"`. The `all` extra pulls in the AWS, Azure and GCP SDKs and the MCP SDK. The scanners themselves (Prowler, ScoutSuite, Checkov, Trivy) are separate programs; cloudg skips any it cannot find, so install the ones you want next to it.
+
+If you would rather not install anything, the published image has cloudg, Prowler, Checkov and Trivy in it. This scans one AWS region with your local AWS profile and writes the reports to `./reports` on the host:
+
+```bash
+mkdir -p reports
+docker run --rm \
+  -v ~/.aws:/home/cloudg/.aws:ro \
+  -v "$PWD/reports:/app/reports" \
+  ghcr.io/morpheuslord/cloudg:0.8.0 run -p aws --regions us-east-1
+```
+
+With cloudg installed on your machine, the usual first runs look like this:
 
 ```bash
 # one provider, one region
@@ -72,7 +87,7 @@ steps:
     with:
       role-to-assume: arn:aws:iam::123456789012:role/cloudg-github
       aws-region: us-east-1
-  - uses: morpheuslord/cloudg@v0.7.1
+  - uses: morpheuslord/cloudg@v0.8.0
     with:
       provider: aws
       fail-on: critical
@@ -82,15 +97,22 @@ steps:
 The [CI and automation guide](https://morpheuslord.github.io/cloudg/guides/ci-automation/) has every input, Azure and GCP logins, GitLab CI and a plain shell version.
 
 <details>
-<summary><b>Other install options (pip, Docker, installer scripts)</b></summary>
+<summary><b>Other install options (pip, Docker)</b></summary>
 
 <br>
 
-Plain pip works too: `pip install -e ".[all]"`. The cloud SDKs are extras, so `pip install cloudg[aws]` pulls only boto3/aioboto3, `[azure]` and `[gcp]` do the same for their SDKs, and `[all]` installs the lot. The core package with no extras still gives you the graph engine, the ontology, the normaliser and the report renderers.
+Plain pip works too, ideally inside a virtualenv: `pip install "cloudg[all]"`. The cloud SDKs are extras, so `pip install "cloudg[aws]"` pulls only boto3/aioboto3, `[azure]` and `[gcp]` do the same for their SDKs, `[mcp]` adds the official MCP SDK, and `[all]` installs all four. The core package with no extras still gives you the graph engine, the ontology, the normaliser and the report renderers. Quote the spec; zsh treats unquoted square brackets as a glob.
 
-The external scanners (Prowler, Checkov, Trivy, ScoutSuite) are separate executables, not Python dependencies. `install.sh` (Linux/macOS) and `install.bat` (Windows) set up everything including the scanners and the cloud CLIs.
+The external scanners (Prowler, Checkov, Trivy, ScoutSuite) are separate executables, not Python dependencies.
 
-Docker is the lazy path: the image bundles Prowler, Checkov and Trivy (ScoutSuite is not included, so run it separately and feed its report to `cloudg ingest`):
+The Docker image on GHCR bundles Prowler, Checkov and Trivy (ScoutSuite is not included, so run it separately and feed its report to `cloudg ingest`). It runs as the non-root user `cloudg` with `HOME=/home/cloudg` and its working directory at `/app`, so mount credentials under `/home/cloudg` and the output directory at `/app/reports`:
+
+```bash
+docker pull ghcr.io/morpheuslord/cloudg:0.8.0
+docker run --rm ghcr.io/morpheuslord/cloudg:0.8.0 --version
+```
+
+Pin the version tag in CI; `latest` moves with every release. The [Docker guide](https://morpheuslord.github.io/cloudg/guides/docker/) covers Azure and GCP credentials, file ownership on Linux, and Compose. To build the image yourself from a checkout instead:
 
 ```bash
 docker build -t cloudg:latest .
@@ -98,6 +120,22 @@ docker compose run --rm cloudg run -p aws --regions us-east-1
 ```
 
 </details>
+
+### From source / contributing
+
+For the newest code on `main`, or to work on cloudg, install a checkout in editable mode:
+
+```bash
+git clone https://github.com/morpheuslord/cloudg.git
+cd cloudg
+
+uv venv && source .venv/bin/activate
+uv pip install -e ".[all,dev]"
+```
+
+`install.sh` (Linux/macOS) and `install.bat` (Windows) run from a checkout like this and set up everything, including the scanners and the cloud CLIs.
+
+The [Development](#development) section has the test and lint commands.
 
 ---
 
@@ -392,7 +430,7 @@ ruff check cloudg/ tests/
 uv build           # wheel + sdist for PyPI
 ```
 
-Python 3.11 or newer. The moto/aiobotocore incompatibility around async response bodies is handled in `tests/conftest.py`, so the suite runs against current versions of both.
+Python 3.11.5 or newer. The moto/aiobotocore incompatibility around async response bodies is handled in `tests/conftest.py`, so the suite runs against current versions of both.
 
 ---
 

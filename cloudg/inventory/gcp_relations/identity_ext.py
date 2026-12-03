@@ -254,6 +254,25 @@ def _policy_binding(ctx: GCPContext, out: Extracted) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _entitlement_principals(d: dict[str, Any]) -> tuple[list[Any], list[Any]]:
+    """Who may request a PAM entitlement, and who approves the requests."""
+    eligible = [
+        p
+        for e in _list(d.get("eligibleUsers"))
+        if isinstance(e, dict)
+        for p in _list(e.get("principals"))
+    ]
+    approvers = [
+        p
+        for step in _list(dig(d, "approvalWorkflow", "manualApprovals", "steps"))
+        if isinstance(step, dict)
+        for a in _list(step.get("approvers"))
+        if isinstance(a, dict)
+        for p in _list(a.get("principals"))
+    ]
+    return eligible, approvers
+
+
 @_extractor("privilegedaccessmanager.googleapis.com/Entitlement")
 def _pam_entitlement(ctx: GCPContext, out: Extracted) -> None:
     """Eligible principals may elevate to the entitlement's roles on its resource."""
@@ -273,12 +292,7 @@ def _pam_entitlement(ctx: GCPContext, out: Extracted) -> None:
     )
     for role in roles:
         out.add(role_ref(role), EdgeType.IAM_POLICY_ATTACHMENT, "ROLE_HAS_POLICY")
-    eligible = [
-        p
-        for e in _list(d.get("eligibleUsers"))
-        if isinstance(e, dict)
-        for p in _list(e.get("principals"))
-    ]
+    eligible, approvers = _entitlement_principals(d)
     for member in eligible:
         out.add(
             principal_target(member),
@@ -287,14 +301,6 @@ def _pam_entitlement(ctx: GCPContext, out: Extracted) -> None:
             reverse=True,
             description="eligible to request this entitlement",
         )
-    approvers = [
-        p
-        for step in _list(dig(d, "approvalWorkflow", "manualApprovals", "steps"))
-        if isinstance(step, dict)
-        for a in _list(step.get("approvers"))
-        if isinstance(a, dict)
-        for p in _list(a.get("principals"))
-    ]
     for member in approvers:
         out.add(principal_target(member), EdgeType.REFERENCES, "DEPENDS_ON", description="approver")
     out.metadata.update(

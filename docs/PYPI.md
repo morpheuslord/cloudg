@@ -12,6 +12,7 @@
   <a href="https://github.com/morpheuslord/cloudg/actions/workflows/cloudg.yml"><img src="https://github.com/morpheuslord/cloudg/actions/workflows/cloudg.yml/badge.svg" alt="CI"></a>
   <a href="https://morpheuslord.github.io/cloudg/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-06b6d4" alt="Documentation"></a>
   <a href="https://github.com/morpheuslord/cloudg/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/cloudg" alt="License: MIT"></a>
+  <a href="https://www.bestpractices.dev/projects/17439"><img src="https://www.bestpractices.dev/projects/17439/badge" alt="OpenSSF Best Practices"></a>
 </p>
 
 <p align="center"><a href="https://morpheuslord.github.io/cloudg/"><strong>Read the documentation</strong></a> &middot; <a href="https://morpheuslord.github.io/cloudg/sample-report.html">Open the sample report</a></p>
@@ -21,10 +22,18 @@ cloudg (cloud graphing) maps AWS, Azure and GCP infrastructure into a graph, run
 - **Map.** `cloudg map` collects everything deployed (or default) in an account, down to the network fabric, sweeps every service for the rest, and links it all into typed relationships: S3 `INVOKES` Lambda, function `ASSUMES_ROLE` role, WAF `PROTECTS` ALB. No scanner runs and none has to be installed.
 - **Scan.** `cloudg run` fans out to Prowler, ScoutSuite, Checkov and Trivy against the same accounts, then normalises, deduplicates and maps every finding against 28 compliance frameworks.
 - **Merge.** `cloudg ingest` does the same for scanner output produced elsewhere, with no cloud credentials and no scanner binaries.
-- **Gate.** `cloudg gate` fails a CI job on findings at or above a severity and writes SARIF for code scanning. On GitHub, `uses: morpheuslord/cloudg@v0.7.1` runs the whole pipeline and the gate as an action.
+- **Gate.** `cloudg gate` fails a CI job on findings at or above a severity and writes SARIF for code scanning. On GitHub, `uses: morpheuslord/cloudg@v0.8.0` runs the whole pipeline and the gate as an action.
 - **Use it.** The results leave as an interactive HTML report, JSON, GraphML, an RDF ontology, RAG chunks for LLM pipelines and Terraform files, and `cloudg mcp serve` turns all of it into an MCP server for AI assistants.
 
 ## Install
+
+As a command-line tool, install it with pipx (or `uv tool install`) so it gets an environment of its own:
+
+```bash
+pipx install "cloudg[all]"    # every provider SDK and the MCP SDK
+```
+
+To use it as a library too, install it with pip into your virtualenv:
 
 ```bash
 pip install cloudg            # core: graph, ontology, normaliser, reports, cloudg ingest
@@ -40,7 +49,15 @@ pip install "cloudg[all]"     # every provider SDK and the MCP SDK
 | `cloudg[mcp]` | The official MCP SDK (`mcp>=1.30,<3`), for the SDK adapters and HTTP transports |
 | `cloudg[all]` | Everything above |
 
-Python 3.11 or newer. The scanners are separate programs, not Python dependencies: install whichever of Prowler, ScoutSuite, Checkov and Trivy you want, and cloudg skips the rest with a warning. The Docker image `ghcr.io/morpheuslord/cloudg` bundles Prowler, Checkov and Trivy. The [installation guide](https://morpheuslord.github.io/cloudg/guides/installation/) has the details.
+Python 3.11.5 or newer. The scanners are separate programs, not Python dependencies: install whichever of Prowler, ScoutSuite, Checkov and Trivy you want, and cloudg skips the rest with a warning. The Docker image `ghcr.io/morpheuslord/cloudg` bundles Prowler, Checkov and Trivy, so one command runs the whole pipeline with your local AWS profile:
+
+```bash
+mkdir -p reports
+docker run --rm -v ~/.aws:/home/cloudg/.aws:ro -v "$PWD/reports:/app/reports" \
+  ghcr.io/morpheuslord/cloudg:0.8.0 run -p aws --regions us-east-1
+```
+
+The [installation guide](https://morpheuslord.github.io/cloudg/guides/installation/) has the details.
 
 ## Quick start
 

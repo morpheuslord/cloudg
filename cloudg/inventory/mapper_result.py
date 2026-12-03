@@ -15,6 +15,7 @@ from typing import Any
 
 from cloudg.coverage import CollectionCoverage
 from cloudg.schema.models import AssetType, CloudAsset, NetworkEdge
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 _HIERARCHY_TYPES = {AssetType.ORGANIZATION, AssetType.ORG_UNIT, AssetType.CLOUD_ACCOUNT}
 
@@ -89,8 +90,9 @@ def _organization_summary(org: dict[str, Any]) -> dict[str, Any]:
 
 
 def _write_json(path: Path, data: Any) -> Path:
+    """Write one inventory JSON file, stamped with its ``schema_version``."""
     with open(path, "w") as f:
-        json.dump(data, f, indent=2, default=str)
+        json.dump(OUTPUT_SCHEMA.stamp(data), f, indent=2, default=str)
     return path
 
 
@@ -248,7 +250,7 @@ class InventoryResult:
         if p.is_dir():
             p = p / "inventory-map.json"
         with open(p) as f:
-            data = json.load(f)
+            data = OUTPUT_SCHEMA.read(json.load(f), p)
         assets = []
         for raw in data.get("assets", []):
             raw = {k: v for k, v in raw.items() if k != "display_id"}
@@ -259,7 +261,7 @@ class InventoryResult:
         org_path = p.parent / "inventory-organization.json"
         if org_path.exists():
             with open(org_path) as f:
-                org = json.load(f)
+                org = OUTPUT_SCHEMA.read(json.load(f), org_path)
         return cls(
             assets=assets,
             edges=edges,

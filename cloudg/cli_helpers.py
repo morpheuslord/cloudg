@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from rich.markup import escape
 
 from cloudg import ui
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 if TYPE_CHECKING:
     from cloudg.config import CloudGConfig
@@ -28,6 +29,85 @@ def _parse_region_flag(scan_regions: str) -> list[str]:
 # Exit status of `cloudg run` when collection failed for every target
 # (provider, account and region). Partial collection still exits 0.
 EXIT_COLLECTION_FAILED = 3
+
+
+# ─────────────────────────────────────────────────────────────────────
+# COLLECT command helpers
+# ─────────────────────────────────────────────────────────────────────
+
+
+def _first_region(regions: list[str]) -> str | None:
+    """The first configured region, or None for ``ALL`` / nothing."""
+    from cloudg.region_discovery import is_all_regions
+
+    if not regions or is_all_regions(regions):
+        return None
+    return regions[0]
+
+
+def _build_collector(
+    provider: str,
+    resolver: Any,
+    *,
+    cfg: Any = None,
+    profile: str | None,
+    region: str | None,
+    subscription_id: str | None,
+    project_id: str | None,
+) -> Any:
+    """Resolve credentials for ``provider`` and return its collector.
+
+    Flags win over the config's auth section (``aws``, ``azure``, ``gcp``
+    in config.yaml), which wins over the environment and default chains.
+    """
+    from cloudg.config import CloudGConfig
+
+    cfg = cfg or CloudGConfig()
+    if provider == "aws":
+        from cloudg.collectors.aws import AsyncAWSCollector
+
+        creds = resolver.resolve_aws(
+            profile=profile,
+            region=region or _first_region(cfg.aws.regions),
+            config=cfg.aws,
+        )
+        return AsyncAWSCollector(
+            session=creds.session, region=creds.region, account_id=creds.account_id
+        )
+    if provider == "azure":
+        from cloudg.collectors.azure import AzureCollector
+
+        creds = resolver.resolve_azure(
+            subscription_id=subscription_id or next(iter(cfg.azure.subscription_ids), None),
+            config=cfg.azure,
+        )
+        return AzureCollector(
+            credential=creds.credential,
+            subscription_id=creds.subscription_id,
+        )
+    if provider == "gcp":
+        from cloudg.collectors.gcp import GCPCollector
+
+        creds = resolver.resolve_gcp(
+            project_id=project_id or next(iter(cfg.gcp.project_ids), None),
+            config=cfg.gcp,
+        )
+        return GCPCollector(project_id=creds.project_id, credentials=creds.credentials)
+    import click
+
+    raise click.BadParameter(f"Unknown provider: {provider}")
+
+
+async def _collect_inventory(
+    provider: str, resolver: Any, collector_kwargs: dict[str, Any]
+) -> dict[str, Any]:
+    """Run the provider's collector and return its assets and edges as JSON data."""
+    collector = _build_collector(provider, resolver, **collector_kwargs)
+    assets, edges = await collector.run()
+    return {
+        "assets": [a.model_dump(mode="json") for a in assets],
+        "edges": [e.model_dump(mode="json") for e in edges],
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -145,7 +225,7 @@ def _load_scan_assets(path: str | None) -> list[Any]:
     if p.is_dir():
         p = p / "inventory-map.json"
     with open(p) as f:
-        data = json.load(f)
+        data = OUTPUT_SCHEMA.read(json.load(f), p)
     raw = data.get("assets", []) if isinstance(data, dict) else []
     return [CloudAsset.model_validate(a) for a in raw]
 
@@ -167,13 +247,16 @@ def _load_report_input(path: Path, rules_dir: str | None = None) -> tuple[Any, d
     - raw-findings.json (a JSON list of findings, from `cloudg scan` or
       `cloudg ingest`): normalised first, like `cloudg ingest` does.
 
+    A ``schema_version`` from a major version this cloudg does not know is
+    logged as a warning; the file is still read.
+
     Raises:
         ValueError: the file is neither of the two.
     """
     import json
 
     with open(path) as f:
-        data = json.load(f)
+        data = OUTPUT_SCHEMA.read(json.load(f), path)
 
     if isinstance(data, list):
         return _normalise_raw_findings(data, rules_dir), {"nodes": [], "links": []}
@@ -309,6 +392,11 @@ def _render_ingest_reports(
         exporter = JSONExporter(output_dir=str(output_dir))
         path = exporter.export(scan_result)
         ui.artifact("JSON", path)
+
+    if fmt in ("csv", "all"):
+        from cloudg.renderers.csv_export import CSVExporter
+
+        ui.artifact("CSV", CSVExporter(output_dir=str(output_dir)).export(scan_result))
 
     if fmt in ("html", "all"):
         from cloudg.renderers.html_report import HTMLReportGenerator

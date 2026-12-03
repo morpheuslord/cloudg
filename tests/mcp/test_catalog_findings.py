@@ -220,3 +220,29 @@ async def test_reachability_findings(call, workspace):
     assert out["added"] == out["new"] and len(workspace.get().findings) == before + out["added"]
     again = await call("reachability_findings", add_to_dataset=True)
     assert again["new"] == 0 and again["added"] == 0
+
+
+async def test_ingest_reports_skips_symlinks_out_of_the_roots(call, sample_paths, tmp_path_factory):
+    # A symlink planted inside an allowed root must not pull in a report from outside it
+    outside = _trivy_report(tmp_path_factory.mktemp("outside") / "trivy.json")
+    reports = sample_paths["root"] / "trivy-dir"
+    reports.mkdir()
+    try:
+        (reports / "linked.json").symlink_to(outside)
+        (reports / "linked-dir").symlink_to(outside.parent, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available here")
+    out = await call("ingest_reports", reports={"trivy": [str(reports)]})
+    assert out["parsed"] == 0
+
+
+async def test_ingest_reports_uses_the_mcp_file_limit(call, sample_paths, monkeypatch):
+    from cloudg.scanners import walk
+
+    monkeypatch.setattr(walk, "MCP_MAX_FILES", 2)
+    reports = sample_paths["root"] / "many"
+    reports.mkdir()
+    for i in range(3):
+        _trivy_report(reports / f"trivy-{i}.json")
+    out = await call("ingest_reports", reports={"trivy": [str(reports)]})
+    assert out["parsed"] == 0 and "more than 2" in out["errors"][0]["error"]

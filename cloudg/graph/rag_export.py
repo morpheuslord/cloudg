@@ -38,6 +38,7 @@ from cloudg.schema.models import (
     Finding,
     NetworkEdge,
 )
+from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 from cloudg.graph.rag_text import (
     CHUNK_STRATEGIES,
@@ -142,7 +143,7 @@ def _write_export(out: Path, all_chunks: list[RAGChunk], counts: dict[str, int])
     }
     index_path = out / "rag_metadata_index.json"
     with open(index_path, "w") as f:
-        json.dump(index, f, indent=2)
+        json.dump(OUTPUT_SCHEMA.stamp(index), f, indent=2)
     return {"chunks": chunks_path, "index": index_path}
 
 

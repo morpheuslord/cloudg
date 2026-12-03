@@ -265,7 +265,7 @@ def _render_run_reports(
     output_dir: Path,
     cfg: CloudGConfig | None = None,
 ) -> None:
-    """Phase 5: render the reports in ``report.formats`` (JSON, SVG, HTML)."""
+    """Phase 5: render the reports in ``report.formats`` (JSON, CSV, SVG, HTML)."""
     ui.phase("Phase 5 · Report Generation")
 
     from cloudg.config import ReportConfig
@@ -279,6 +279,11 @@ def _render_run_reports(
         exporter = JSONExporter(output_dir=str(output_dir))
         json_path = exporter.export(scan_result, graph_json=graph_json)
         ui.artifact("JSON", json_path)
+
+    if "csv" in report_cfg.formats:
+        from cloudg.renderers.csv_export import CSVExporter
+
+        ui.artifact("CSV", CSVExporter(output_dir=str(output_dir)).export(scan_result))
 
     if "svg" in report_cfg.formats:
         svg_renderer = SVGRenderer(output_dir=str(output_dir))

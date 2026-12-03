@@ -1,0 +1,217 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Read-only IAM role for cloudg. Attaches SecurityAudit and ViewOnlyAccess and
+  trusts GitHub Actions through OIDC, another principal (for example the role
+  that runs cloudg map --org), or both. Safe to deploy as a service-managed
+  StackSet: no account IDs are hard-coded.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Role
+        Parameters:
+          - RoleName
+          - MaxSessionDuration
+      - Label:
+          default: GitHub Actions (OIDC)
+        Parameters:
+          - GitHubOrg
+          - GitHubRepo
+          - GitHubSubject
+          - CreateGitHubOIDCProvider
+      - Label:
+          default: Another trusted principal
+        Parameters:
+          - TrustedPrincipalArn
+          - ExternalId
+      - Label:
+          default: Organization hub (management account only)
+        Parameters:
+          - IncludeOrganizationRead
+          - MemberRoleName
+
+Parameters:
+  RoleName:
+    Type: String
+    Default: cloudg-readonly
+    AllowedPattern: '^$|^[A-Za-z0-9+=,.@_-]{1,64}$'
+    Description: >-
+      Name of the role. cloudg finds member roles by name (--org-role), so keep
+      one name across the organization. Leave empty to let CloudFormation
+      generate one.
+
+  MaxSessionDuration:
+    Type: Number
+    Default: 3600
+    MinValue: 3600
+    MaxValue: 43200
+    Description: >-
+      Longest session the role allows, in seconds. Raise it for long
+      organization-wide runs started from CI.
+
+  GitHubOrg:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[A-Za-z0-9][A-Za-z0-9-]{0,38}$'
+    Description: GitHub organization or user that owns the workflow. Empty disables GitHub trust.
+
+  GitHubRepo:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[A-Za-z0-9._-]{1,100}$'
+    Description: Repository that runs the cloudg workflow. Empty disables GitHub trust.
+
+  GitHubSubject:
+    Type: String
+    Default: ref:refs/heads/main
+    Description: >-
+      What follows repo:<org>/<repo>: in the token's sub claim. Use
+      ref:refs/heads/<branch> or environment:<name>. Avoid a bare * , which
+      lets every branch and pull request assume the role.
+
+  CreateGitHubOIDCProvider:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Create the token.actions.githubusercontent.com identity provider in this
+      account. An account can hold it only once, so leave this false where it
+      already exists.
+
+  TrustedPrincipalArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:iam::[0-9]{12}:(root|role/.+|user/.+)$'
+    Description: >-
+      ARN of another principal that may assume the role, for example
+      arn:aws:iam::111122223333:role/cloudg-hub. Empty disables it.
+
+  ExternalId:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: >-
+      Optional sts:ExternalId the trusted principal must send. Use it when a
+      third party runs cloudg against your account.
+
+  IncludeOrganizationRead:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Add read access to AWS Organizations and Control Tower, and permission
+      to assume MemberRoleName in other accounts. Only for the role that runs
+      cloudg map --org in the management account.
+
+  MemberRoleName:
+    Type: String
+    Default: cloudg-readonly
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+    Description: Name of the member role the hub may assume (used with IncludeOrganizationRead).
+
+Conditions:
+  HasRoleName: !Not [!Equals [!Ref RoleName, ""]]
+  TrustGitHub: !And
+    - !Not [!Equals [!Ref GitHubOrg, ""]]
+    - !Not [!Equals [!Ref GitHubRepo, ""]]
+  CreateProvider: !And
+    - !Condition TrustGitHub
+    - !Equals [!Ref CreateGitHubOIDCProvider, "true"]
+  TrustPrincipal: !Not [!Equals [!Ref TrustedPrincipalArn, ""]]
+  HasExternalId: !Not [!Equals [!Ref ExternalId, ""]]
+  OrganizationHub: !Equals [!Ref IncludeOrganizationRead, "true"]
+
+Rules:
+  SomebodyMustBeTrusted:
+    Assertions:
+      - Assert: !Or
+          - !And
+            - !Not [!Equals [!Ref GitHubOrg, ""]]
+            - !Not [!Equals [!Ref GitHubRepo, ""]]
+          - !Not [!Equals [!Ref TrustedPrincipalArn, ""]]
+        AssertDescription: Set GitHubOrg and GitHubRepo, or TrustedPrincipalArn, or both.
+
+Resources:
+  GitHubOIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  CloudgReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !If [HasRoleName, !Ref RoleName, !Ref AWS::NoValue]
+      # cloudg builds member role ARNs as role/<name>, so the role stays at the root path
+      Path: /
+      Description: Read-only role for cloudg inventory mapping and scanning
+      MaxSessionDuration: !Ref MaxSessionDuration
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/SecurityAudit
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/job-function/ViewOnlyAccess
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - !If
+            - TrustGitHub
+            - Sid: GitHubActionsOIDC
+              Effect: Allow
+              Principal:
+                Federated: !If
+                  - CreateProvider
+                  - !Ref GitHubOIDCProvider
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+              Action: sts:AssumeRoleWithWebIdentity
+              Condition:
+                StringEquals:
+                  token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                StringLike:
+                  token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOrg}/${GitHubRepo}:${GitHubSubject}
+            - !Ref AWS::NoValue
+          - !If
+            - TrustPrincipal
+            - Sid: TrustedPrincipal
+              Effect: Allow
+              Principal:
+                AWS: !Ref TrustedPrincipalArn
+              Action: sts:AssumeRole
+              Condition: !If
+                - HasExternalId
+                - StringEquals:
+                    sts:ExternalId: !Ref ExternalId
+                - !Ref AWS::NoValue
+            - !Ref AWS::NoValue
+      Policies: !If
+        - OrganizationHub
+        - - PolicyName: cloudg-organization-read
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: ReadOrganization
+                  Effect: Allow
+                  Action:
+                    - organizations:Describe*
+                    - organizations:List*
+                    - controltower:List*
+                    - controltower:Get*
+                  Resource: "*"
+                - Sid: AssumeMemberRole
+                  Effect: Allow
+                  Action: sts:AssumeRole
+                  Resource: !Sub arn:${AWS::Partition}:iam::*:role/${MemberRoleName}
+        - !Ref AWS::NoValue
+
+Outputs:
+  RoleArn:
+    Description: Pass this to --aws-role-arn, or to role-to-assume in configure-aws-credentials
+    Value: !GetAtt CloudgReadOnlyRole.Arn
+  RoleName:
+    Description: Pass this to --org-role when this stack is the member role
+    Value: !Ref CloudgReadOnlyRole
+  GitHubOIDCProviderArn:
+    Condition: CreateProvider
+    Description: The identity provider this stack created
+    Value: !Ref GitHubOIDCProvider

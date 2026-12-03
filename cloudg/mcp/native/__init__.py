@@ -12,6 +12,8 @@ SDK installed.
   legacy HTTP+SSE transport (:mod:`cloudg.mcp.native.http`).
 * :class:`TokenAuth` / :class:`RequestInfo`: caller identification
   (:mod:`cloudg.mcp.native.auth`).
+* :mod:`cloudg.mcp.native.asgi`: the auth, rebinding guard and session
+  binding cloudg puts in front of the SDK and fastmcp HTTP apps.
 
 Example::
 

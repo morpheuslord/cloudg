@@ -156,6 +156,24 @@ class AzureRestClient:
         out = json.loads(raw.decode("utf-8"))
         return out if isinstance(out, dict) else {"value": out}
 
+    @staticmethod
+    def _error_body(exc: urllib.error.HTTPError, url: str) -> str:
+        """Text of an error response, or "" when the body can't be read.
+
+        The status code alone is enough to raise a useful error, so a body
+        that fails to read is logged and dropped rather than masking it.
+        """
+        try:
+            return exc.read().decode("utf-8", "replace")
+        except Exception:
+            logger.debug(
+                "Could not read the HTTP %s error body from %s",
+                exc.code,
+                url.split("?", 1)[0],
+                exc_info=True,
+            )
+            return ""
+
     def request(self, path: str, *, method: str = "GET", params=None, body=None) -> dict[str, Any]:
         """One call, paced and retried when throttled.
 
@@ -173,12 +191,7 @@ class AzureRestClient:
             try:
                 result = self._send(url, method, body)
             except urllib.error.HTTPError as exc:
-                text = ""
-                try:
-                    text = exc.read().decode("utf-8", "replace")
-                except Exception:  # pragma: no cover - defensive
-                    pass
-                err = AzureRestError(exc.code, url, text)
+                err = AzureRestError(exc.code, url, self._error_body(exc, url))
                 if exc.code in _RETRY_STATUSES and attempt < self._max_retries:
                     hint = _retry_after(exc.headers)
                     gov.on_throttle(self._limit_scope, hint, str(err)[:200])

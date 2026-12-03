@@ -265,9 +265,10 @@ async def test_handler_error_messages_do_not_leak():
         "get_asset", {"asset_id": "arn:aws:ec2:us-east-1:999999999999:instance/i-1"}
     )
     assert res.is_error
-    # the layer runs the output pipeline over error text too
+    # an unexpected exception (the stub raises KeyError) never reaches the
+    # client: only a generic message with a log ref does
     text = res.content[0].text
-    assert "no asset arn:aws:ec2:us-east-1:" in text and "999999999999" not in text
+    assert "internal error (ref " in text and "arn:aws" not in text and "999999999999" not in text
 
 
 # ---------------------------------------------------------------------------

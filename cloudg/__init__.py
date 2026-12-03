@@ -1,6 +1,6 @@
 """cloudg (cloud graphing): multi-cloud mapping and security intelligence."""
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 
 from cloudg.api import (
     AnalysisResult,

@@ -274,7 +274,7 @@ def _reveal_aliased(ctx: Any, vault: Any, token: str, aliases: list[Any]) -> dic
 
 def reveal_token(
     ctx: Any,
-    token: Annotated[
+    token: Annotated[  # nosec B105 # nosemgrep -- parameter name, not a credential
         str,
         Field(
             description="A pseudonym (e.g. an account ID, ARN or IP from a result) or "

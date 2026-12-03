@@ -48,6 +48,7 @@ from cloudg.mcp.layer_output import (
     shape_resource,
     shape_tool_result,
     transform_error,
+    wrap_handler_exception,
 )
 from cloudg.mcp.schema import validate_arguments
 from cloudg.mcp.transforms.base import TransformContext
@@ -101,9 +102,12 @@ dumps = render_json
 _URI_KEYWORD: dict[Any, bool] = {}
 
 
-def _policy_call(fn: Callable[..., Any], *args: Any, uri: str | None = None) -> Any:
-    """Call a policy method, passing the concrete resource ``uri`` when the
-    policy accepts it (older policies only match the spec's own URI)."""
+def _policy_call(
+    fn: Callable[..., Any], *args: Any, uri: str | tuple[str, ...] | None = None
+) -> Any:
+    """Call a policy method, passing the concrete resource ``uri`` (or its
+    forms, see :meth:`CloudGMCPLayer.resource_uris`) when the policy
+    accepts it (older policies only match the spec's own URI)."""
     if uri is not None:
         key = getattr(fn, "__func__", fn)
         accepts = _URI_KEYWORD.get(key)
@@ -367,16 +371,14 @@ class CloudGMCPLayer:
 
     async def _invoke_guarded(self, info: CallInfo, kwargs: dict[str, Any]) -> Any:
         """:meth:`_invoke` for resources and prompts: an unexpected handler
-        exception becomes an internal :class:`MCPLayerError` (transformed by
-        the caller) instead of leaking raw exception text through an
-        adapter."""
+        exception becomes a generic internal :class:`MCPLayerError` with a
+        log ref, never the raw exception text."""
         try:
             return await self._invoke(info.spec.handler, info.context, kwargs)
         except MCPLayerError:
             raise
         except Exception as exc:
-            logger.exception("%s %s failed", info.kind.capitalize(), info.name)
-            raise MCPLayerError(f"{type(exc).__name__}: {exc}") from None
+            raise wrap_handler_exception(info.kind, info.name, exc) from None
 
     def _record(self, hook: str, *args: Any) -> None:
         """Call an optional policy audit hook (``record_hidden`` /
@@ -445,10 +447,8 @@ class CloudGMCPLayer:
         except asyncio.TimeoutError:
             return error_result(scope, f"Tool {spec.name} timed out", "timeout")
         except Exception as exc:
-            logger.exception("Tool %s failed", spec.name)
-            # Exception text often quotes ARNs / account ids: it goes
-            # through the same output pipeline as a normal result.
-            return error_result(scope, f"{type(exc).__name__}: {exc}", "handler_error")
+            err = wrap_handler_exception("tool", spec.name, exc)
+            return error_result(scope, err.message, "handler_error", err.data)
         result, report = shape_tool_result(scope, raw, info.context.links, self.max_output_chars)
         if report:
             result.meta[f"{META_PREFIX}transforms"] = report
@@ -504,13 +504,40 @@ class CloudGMCPLayer:
         except MCPLayerError as exc:
             raise transform_error(self._scope(info), exc) from None
 
-    async def _resource_terminal(self, info: CallInfo) -> list[Any]:
-        spec = info.spec
+    def resource_uris(self, info: CallInfo) -> tuple[dict[str, Any], str | tuple[str, ...]]:
+        """``(restored template values, URI forms)`` for a resource read.
+
+        The forms are the URI as sent and, when pseudonyms were restored, the
+        URI rebuilt from the real values. The access check matches both, and
+        :class:`~cloudg.mcp.middleware.CachingMiddleware` keys on them.
+        """
         canonical = info.context.meta.get(URI_META_KEY, info.name)
-        _policy_call(self.policy.check_call, spec, info.principal, info.arguments, uri=canonical)
         values = self._untransform(info, info.arguments)
+        spec = info.spec
+        real = spec.canonical(values) if isinstance(spec, ResourceTemplateSpec) else canonical
+        return values, (canonical if real == canonical else (canonical, real))
+
+    def check_resource(self, info: CallInfo) -> dict[str, Any]:
+        """Run the access check for a resource read on every URI form, so a
+        deny rule on real names (``cloudg://assets/bastion*``) also stops a
+        request that names the asset by its token. Returns the restored
+        template values. A cache hit runs the same check."""
+        spec, check = info.spec, self.policy.check_call
+        try:
+            values, uri = self.resource_uris(info)
+        except MCPLayerError as exc:
+            # a denial still wins over a refused input, and is audited as one
+            sent = info.context.meta.get(URI_META_KEY, info.name)
+            _policy_call(check, spec, info.principal, info.arguments, uri=sent)
+            self._record("record_rejection", spec, info.principal, info.arguments, exc)
+            raise
+        _policy_call(check, spec, info.principal, info.arguments, uri=uri)
+        return values
+
+    async def _resource_terminal(self, info: CallInfo) -> list[Any]:
+        values = self.check_resource(info)
         raw = await self._invoke_guarded(info, values)
-        return shape_resource(self._scope(info), raw, info.name, spec.mime_type)
+        return shape_resource(self._scope(info), raw, info.name, info.spec.mime_type)
 
     # ------------------------------------------------------------------
     # Prompts

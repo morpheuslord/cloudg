@@ -20,6 +20,7 @@ always had (``ValueError``, ``RuntimeError``, ``ImportError``), so existing
     │   ├── ScannerExecutionError
     │   ├── ScannerOutputError
     │   │   └── ReportParseError
+    │   │       └── ReportLimitError  (ValueError)
     │   └── ScannerFailed             (RuntimeError)
     ├── ResilienceError               (cloudg.resilience)
     └── LiveOperationRejected         (cloudg.resilience)
@@ -55,6 +56,7 @@ __all__ = [
     "CredentialError",
     "OrganizationScopeError",
     "ProviderSDKMissingError",
+    "ReportLimitError",
     "ReportParseError",
     "ScannerError",
     "ScannerExecutionError",
@@ -186,6 +188,12 @@ class ScannerOutputError(ScannerError):
 
 class ReportParseError(ScannerOutputError):
     """An existing report handed to ``parse_report`` or ``cloudg ingest`` is unreadable."""
+
+
+class ReportLimitError(ReportParseError, ValueError):
+    """A report directory was too big to read: the walk looking for report
+    files went past its depth, entry or file limit. The message names the
+    limit only, never file names or contents."""
 
 
 class ScannerFailed(ScannerError, RuntimeError):

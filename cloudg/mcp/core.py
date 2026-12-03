@@ -18,7 +18,7 @@ import inspect
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Awaitable, Callable, Iterable
+from typing import Any, Awaitable, Callable, Iterable, Mapping, TypedDict, Unpack
 
 # Re-exported: cloudg.mcp.core is the documented import path for these.
 from cloudg.mcp.content import (
@@ -57,11 +57,13 @@ __all__ = [
     "PromptArgument",
     "PromptMessage",
     "PromptResult",
+    "PromptOptions",
     "PromptSpec",
     "RateLimitedError",
     "Registry",
     "ResourceContents",
     "ResourceLink",
+    "ResourceOptions",
     "ResourceSpec",
     "ResourceTemplateSpec",
     "Role",
@@ -70,6 +72,7 @@ __all__ = [
     "TextContent",
     "TextResourceContents",
     "ToolAnnotations",
+    "ToolOptions",
     "ToolResult",
     "ToolSpec",
     "maybe_await",
@@ -417,20 +420,82 @@ class PromptSpec(_BaseSpec):
 # ---------------------------------------------------------------------------
 
 
-#: Keyword options of :meth:`Registry.resource` / :meth:`Registry.resource_template`
-#: and their defaults.
-_RESOURCE_OPTIONS: dict[str, Any] = {
-    "name": None,
+class _SpecOptions(TypedDict, total=False):
+    """Keyword options every decorator accepts."""
+
+    title: str | None
+    description: str | None
+    category: str
+    tags: Iterable[str]
+    sensitivity: Sensitivity
+    icons: list[Icon] | None
+
+
+class ToolOptions(_SpecOptions, total=False):
+    """Keyword options of :meth:`Registry.tool`."""
+
+    capabilities: Iterable[Capability]
+    read_only: bool | None
+    destructive: bool | None
+    idempotent: bool | None
+    open_world: bool | None
+    output_schema: dict[str, Any] | None
+    transform_hints: dict[str, Any] | None
+    timeout_seconds: float | None
+
+
+class ResourceOptions(_SpecOptions, total=False):
+    """Keyword options of :meth:`Registry.resource` and
+    :meth:`Registry.resource_template`."""
+
+    name: str | None
+    mime_type: str
+    annotations: ContentAnnotations | None
+    capabilities: Iterable[Capability]
+
+
+class PromptOptions(_SpecOptions, total=False):
+    """Keyword options of :meth:`Registry.prompt`."""
+
+    arguments: list[PromptArgument] | None
+
+
+# Runtime defaults for the options above. The TypedDicts tell type checkers
+# what is allowed; these tables are what the decorators actually check and
+# fill in, so the two must list the same keys.
+_COMMON_OPTIONS: dict[str, Any] = {
     "title": None,
     "description": None,
-    "mime_type": "application/json",
     "category": "general",
     "tags": (),
+    "icons": None,
+}
+_TOOL_OPTIONS: dict[str, Any] = {
+    **_COMMON_OPTIONS,
+    "sensitivity": Sensitivity.CONFIDENTIAL,
+    "capabilities": (Capability.READ_STATE,),
+    "read_only": None,
+    "destructive": None,
+    "idempotent": None,
+    "open_world": None,
+    "output_schema": None,
+    "transform_hints": None,
+    "timeout_seconds": None,
+}
+_RESOURCE_OPTIONS: dict[str, Any] = {
+    **_COMMON_OPTIONS,
+    "name": None,
+    "mime_type": "application/json",
     "sensitivity": Sensitivity.CONFIDENTIAL,
     "annotations": None,
     "capabilities": (Capability.READ_STATE,),
-    "icons": None,
 }
+_PROMPT_OPTIONS: dict[str, Any] = {
+    **_COMMON_OPTIONS,
+    "sensitivity": Sensitivity.INTERNAL,
+    "arguments": None,
+}
+_TOOL_HINTS = ("read_only", "destructive", "idempotent", "open_world")
 
 
 class Registry:
@@ -482,53 +547,36 @@ class Registry:
         return self
 
     def tool(
-        self,
-        name: str | None = None,
-        *,
-        title: str | None = None,
-        description: str | None = None,
-        category: str = "general",
-        tags: Iterable[str] = (),
-        sensitivity: Sensitivity = Sensitivity.CONFIDENTIAL,
-        capabilities: Iterable[Capability] = (Capability.READ_STATE,),
-        read_only: bool | None = None,
-        destructive: bool | None = None,
-        idempotent: bool | None = None,
-        open_world: bool | None = None,
-        output_schema: dict[str, Any] | None = None,
-        transform_hints: dict[str, Any] | None = None,
-        timeout_seconds: float | None = None,
-        icons: list[Icon] | None = None,
+        self, name: str | None = None, **options: Unpack[ToolOptions]
     ) -> Callable[[Handler], Handler]:
-        def deco(fn: Handler) -> Handler:
-            self.add(
-                ToolSpec(
-                    name=name or fn.__name__,
-                    handler=fn,
-                    title=title,
-                    description=description or "",
-                    category=category,
-                    tags=set(tags),
-                    sensitivity=sensitivity,
-                    capabilities=set(capabilities),
-                    annotations=ToolAnnotations(
-                        title=title,
-                        read_only=read_only,
-                        destructive=destructive,
-                        idempotent=idempotent,
-                        open_world=open_world,
-                    ),
-                    output_schema=output_schema,
-                    transform_hints=dict(transform_hints or {}),
-                    timeout_seconds=timeout_seconds,
-                    icons=icons,
-                )
+        """Decorator registering a :class:`ToolSpec` named ``name`` (the
+        function name when omitted).
+
+        Keyword options (all optional): ``title``, ``description``,
+        ``category``, ``tags``, ``sensitivity`` (default confidential),
+        ``capabilities``, the behaviour hints ``read_only``, ``destructive``,
+        ``idempotent`` and ``open_world``, ``output_schema``,
+        ``transform_hints``, ``timeout_seconds`` and ``icons``.
+        """
+        opts = self._merge_options("tool", _TOOL_OPTIONS, options)
+
+        def build(fn: Handler) -> ToolSpec:
+            return ToolSpec(
+                **self._spec_fields(fn, name, opts),
+                capabilities=set(opts["capabilities"]),
+                annotations=ToolAnnotations(
+                    title=opts["title"], **{k: opts[k] for k in _TOOL_HINTS}
+                ),
+                output_schema=opts["output_schema"],
+                transform_hints=dict(opts["transform_hints"] or {}),
+                timeout_seconds=opts["timeout_seconds"],
             )
-            return fn
 
-        return deco
+        return self._decorator(build)
 
-    def resource(self, uri: str, **options: Any) -> Callable[[Handler], Handler]:
+    def resource(
+        self, uri: str, **options: Unpack[ResourceOptions]
+    ) -> Callable[[Handler], Handler]:
         """Decorator registering a static :class:`ResourceSpec` at ``uri``.
 
         Keyword options (all optional): ``name``, ``title``, ``description``,
@@ -543,7 +591,7 @@ class Registry:
         uri_template: str,
         *,
         completions: dict[str, Callable[..., Any]] | None = None,
-        **options: Any,
+        **options: Unpack[ResourceOptions],
     ) -> Callable[[Handler], Handler]:
         """Decorator registering a :class:`ResourceTemplateSpec`.
 
@@ -553,61 +601,74 @@ class Registry:
         fixed = {"uri_template": uri_template, "completions": dict(completions or {})}
         return self._resource_decorator(ResourceTemplateSpec, fixed, options)
 
-    def _resource_decorator(
-        self, cls: type, fixed: dict[str, Any], options: dict[str, Any]
-    ) -> Callable[[Handler], Handler]:
-        unknown = sorted(set(options) - set(_RESOURCE_OPTIONS))
-        if unknown:
-            raise TypeError(f"Unexpected resource option(s): {', '.join(unknown)}")
-        opts = {**_RESOURCE_OPTIONS, **options}
-
-        def deco(fn: Handler) -> Handler:
-            self.add(
-                cls(
-                    name=opts["name"] or fn.__name__,
-                    handler=fn,
-                    title=opts["title"],
-                    description=opts["description"] or "",
-                    mime_type=opts["mime_type"],
-                    category=opts["category"],
-                    tags=set(opts["tags"]),
-                    sensitivity=opts["sensitivity"],
-                    annotations=opts["annotations"],
-                    capabilities=set(opts["capabilities"]),
-                    icons=opts["icons"],
-                    **fixed,
-                )
-            )
-            return fn
-
-        return deco
-
     def prompt(
-        self,
-        name: str | None = None,
-        *,
-        title: str | None = None,
-        description: str | None = None,
-        arguments: list[PromptArgument] | None = None,
-        category: str = "general",
-        tags: Iterable[str] = (),
-        sensitivity: Sensitivity = Sensitivity.INTERNAL,
-        icons: list[Icon] | None = None,
+        self, name: str | None = None, **options: Unpack[PromptOptions]
     ) -> Callable[[Handler], Handler]:
-        def deco(fn: Handler) -> Handler:
-            self.add(
-                PromptSpec(
-                    name=name or fn.__name__,
-                    handler=fn,
-                    title=title,
-                    description=description or "",
-                    arguments=list(arguments or []),
-                    category=category,
-                    tags=set(tags),
-                    sensitivity=sensitivity,
-                    icons=icons,
-                )
+        """Decorator registering a :class:`PromptSpec` named ``name`` (the
+        function name when omitted).
+
+        Keyword options (all optional): ``title``, ``description``,
+        ``arguments`` (a list of :class:`PromptArgument`), ``category``,
+        ``tags``, ``sensitivity`` (default internal) and ``icons``.
+        """
+        opts = self._merge_options("prompt", _PROMPT_OPTIONS, options)
+
+        def build(fn: Handler) -> PromptSpec:
+            return PromptSpec(
+                **self._spec_fields(fn, name, opts),
+                arguments=list(opts["arguments"] or []),
             )
+
+        return self._decorator(build)
+
+    def _resource_decorator(
+        self, cls: type, fixed: dict[str, Any], options: Mapping[str, Any]
+    ) -> Callable[[Handler], Handler]:
+        opts = self._merge_options("resource", _RESOURCE_OPTIONS, options)
+
+        def build(fn: Handler) -> _BaseSpec:
+            spec: _BaseSpec = cls(
+                **self._spec_fields(fn, opts["name"], opts),
+                mime_type=opts["mime_type"],
+                annotations=opts["annotations"],
+                capabilities=set(opts["capabilities"]),
+                **fixed,
+            )
+            return spec
+
+        return self._decorator(build)
+
+    @staticmethod
+    def _merge_options(
+        kind: str, defaults: dict[str, Any], options: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Fill ``options`` from ``defaults``. A misspelt option raises
+        ``TypeError`` straight away, like a bad keyword argument would."""
+        unknown = sorted(set(options) - set(defaults))
+        if unknown:
+            raise TypeError(f"Unexpected {kind} option(s): {', '.join(unknown)}")
+        return {**defaults, **options}
+
+    @staticmethod
+    def _spec_fields(fn: Handler, name: str | None, opts: dict[str, Any]) -> dict[str, Any]:
+        """The spec fields every decorator fills the same way."""
+        return {
+            "name": name or fn.__name__,
+            "handler": fn,
+            "title": opts["title"],
+            "description": opts["description"] or "",
+            "category": opts["category"],
+            "tags": set(opts["tags"]),
+            "sensitivity": opts["sensitivity"],
+            "icons": opts["icons"],
+        }
+
+    def _decorator(self, build: Callable[[Handler], _BaseSpec]) -> Callable[[Handler], Handler]:
+        """Wrap ``build`` in a decorator that registers the spec it makes
+        and hands the function back unchanged."""
+
+        def deco(fn: Handler) -> Handler:
+            self.add(build(fn))
             return fn
 
         return deco

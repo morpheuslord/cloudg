@@ -63,6 +63,9 @@ run, so cross-references between the examples line up.
   order of `assets` or `edges`.
 - **Counts dictionaries** (`assets_by_type`, ...) map a key to an integer. Some are sorted by
   descending count; the field tables say which. JSON keeps insertion order, Python dicts too.
+- **schema_version.** Every exported JSON file in this document, and the `cloudg deps --json`
+  output, starts with `"schema_version": "1.0"`. The field tables leave it out. What changes the
+  number is in [22.1](#221-versioning-of-output-files).
 
 ## 2. Where each structure comes from
 
@@ -1060,6 +1063,7 @@ The self-contained map. Written by `export()`, read by `load()` and `cloudg deps
 
 | Key | Type | Content |
 |---|---|---|
+| `schema_version` | `str` | Format version of the file, `"1.0"` ([22.1](#221-versioning-of-output-files)). Absent in maps written by 0.7.1 and earlier; `load()` reads those too. |
 | `summary` | `object` | [Section 9](#9-summary). |
 | `providers` | `list[str]` | `InventoryResult.providers`. |
 | `regions` | `object` | `InventoryResult.regions`. |
@@ -1073,6 +1077,7 @@ Skeleton:
 
 ```json
 {
+  "schema_version": "1.0",
   "summary": {"total_assets": 2459, "total_edges": 2547, "…": "…"},
   "providers": ["aws"],
   "regions": {"aws": ["us-east-1"]},
@@ -1486,7 +1491,8 @@ matching.
 | `largest_blast_radius` | `list` | `graph.blast_radius(top=top)` ([12.4](#124-blast_radius)) |
 | `cross_account_edges` | `list` | `cross_account_edges(assets, edges)` ([13.1](#131-cross_account_edges)), every edge (`--top` only limits the table view) |
 
-`--top` defaults to 15.
+`--top` defaults to 15. Both documents start with `"schema_version": "1.0"`, ahead of the keys
+above.
 
 ```bash
 cloudg deps arn:aws:iam::123456789012:role/orders-worker --json > role-deps.json
@@ -1538,9 +1544,9 @@ its output has at most one asset per resource.
 `AzureDeepInventoryCollector.collection_mode` is `"resource-graph"` or `"sdk"` after `collect()`.
 
 <!-- Azure parity -->
-`AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None,
-use_resource_graph=True, *, arm_client_factory=None, dataplane_client_factory=None,
-options=None, **options)` takes the `AzureDeepOptions` fields as keyword options (`services`,
+`AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None, *,
+arm_client_factory=None, dataplane_client_factory=None, options=None, **options)` takes the
+`AzureDeepOptions` fields as keyword options (`use_resource_graph`, default `True`, `services`,
 `exclude_services`, `child_resources`, `max_child_parents`, `diagnostic_settings`,
 `max_diagnostic_settings`, `data_plane`, `kubernetes`, `kubernetes_timeout`,
 `rest_concurrency`); an unknown option raises `TypeError`. Its `coverage` attribute is a
@@ -1640,3 +1646,30 @@ passwords, VPN pre-shared keys, Direct Connect authentication keys, connection s
 Cloud Control properties matching the secret pattern are dropped at collection time, and
 GCP URL aliases keep only `scheme://host`. Trust policy conditions and resource policy
 principals are kept, because they define the relationships.
+
+### 22.1 Versioning of output files
+
+Every JSON object cloudg writes for other programs starts with
+`"schema_version": "<major>.<minor>"`, currently `"1.0"`. In this document that is
+`inventory-map.json`, `inventory-graph.json`, `inventory-dependencies.json`,
+`inventory-organization.json`, `asset-map.json`, `compliance-map.json` and the `cloudg deps --json`
+output. Outside it, `findings.json`, `inventory-<provider>.json` from `cloudg collect`,
+`rag_metadata_index.json` and `cloudg gate --json` carry the same key. They share one number
+because they are built from the same models: a change to `CloudAsset` or `NetworkEdge` shows up in
+nearly all of them at once.
+
+The minor version goes up when a release adds a field, a metadata key, or a new value to an enum
+such as `asset_type`, `edge_type` or `relationship`. The major version goes up when a field is
+removed or renamed, or when its type or meaning changes. A consumer should ignore keys it does not
+know, accept any minor version of the major it was written for, and warn or stop on another major.
+
+cloudg reads its own files back by the same rules (`InventoryResult.load()`, `cloudg deps`,
+`cloudg report -i`, `cloudg gate`, `cloudg map --findings`, `cloudg scan --assets`, the MCP
+workspace). Files without `schema_version` were written before the key existed and load as they
+always did. A newer minor version loads without comment. An unknown major version, or a value
+that is not a version at all, is logged as a warning, and the file is still read as far as it goes.
+
+Some files have no `schema_version`. `raw-findings.json` is a bare JSON list; wrapping it in an
+object would break every script that reads it today. `rag_chunks.jsonl` holds one chunk per line.
+SARIF, the Terraform `.tf.json` files, `topology-cytoscape.json` and the GraphML files follow
+formats defined by other tools, which have their own versioning.

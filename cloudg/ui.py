@@ -8,6 +8,7 @@ with one consistent look.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -133,7 +134,14 @@ def artifact(label: str, path: Any) -> None:
 
 
 def error_panel(title: str, exc: BaseException | str) -> None:
-    """Prominent boxed error for fatal failures."""
+    """Prominent boxed error for fatal failures.
+
+    When the console is muted (``--log-format json`` with machine-readable
+    output) the error is logged instead, so it is not lost.
+    """
+    if console.quiet:
+        logging.getLogger("cloudg").error("%s: %s", title, exc)
+        return
     console.print(
         Panel(
             escape(str(exc)),
