@@ -105,3 +105,34 @@ def test_post_list_action(monkeypatch):
         "kubeconfigs": []
     }
     assert seen[0].get_method() == "POST"
+
+
+class _UnreadableBody(io.BytesIO):
+    """An error body whose read fails, like a connection reset mid-response."""
+
+    def read(self, *args):
+        raise OSError("connection reset")
+
+
+def test_unreadable_error_body_still_raises_the_status(monkeypatch, caplog):
+    broken = urllib.error.HTTPError(
+        "https://management.azure.com/x", 500, "err", {}, _UnreadableBody()
+    )
+    client, _seen, _ = _client(monkeypatch, [broken])
+    with caplog.at_level("DEBUG", logger="cloudg.inventory.azure_graph"):
+        with pytest.raises(AzureRestError) as err:
+            client.get("/subscriptions/s/x?secret=1", "2024-01-01")
+    assert err.value.status_code == 500
+    assert str(err.value).endswith(": ")  # no body text, but the status survives
+    assert "Could not read the HTTP 500 error body" in caplog.text
+    assert "secret=1" not in caplog.text  # the query string never reaches the log
+
+
+def test_error_body_is_kept_in_the_message(monkeypatch):
+    bad = urllib.error.HTTPError(
+        "https://management.azure.com/x", 400, "err", {}, io.BytesIO(b"bad \xff request")
+    )
+    client, _seen, _ = _client(monkeypatch, [bad])
+    with pytest.raises(AzureRestError) as err:
+        client.get("/subscriptions/s/x")
+    assert "bad � request" in str(err.value)

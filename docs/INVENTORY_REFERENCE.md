@@ -1544,9 +1544,9 @@ its output has at most one asset per resource.
 `AzureDeepInventoryCollector.collection_mode` is `"resource-graph"` or `"sdk"` after `collect()`.
 
 <!-- Azure parity -->
-`AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None,
-use_resource_graph=True, *, arm_client_factory=None, dataplane_client_factory=None,
-options=None, **options)` takes the `AzureDeepOptions` fields as keyword options (`services`,
+`AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None, *,
+arm_client_factory=None, dataplane_client_factory=None, options=None, **options)` takes the
+`AzureDeepOptions` fields as keyword options (`use_resource_graph`, default `True`, `services`,
 `exclude_services`, `child_resources`, `max_child_parents`, `diagnostic_settings`,
 `max_diagnostic_settings`, `data_plane`, `kubernetes`, `kubernetes_timeout`,
 `rest_concurrency`); an unknown option raises `TypeError`. Its `coverage` attribute is a

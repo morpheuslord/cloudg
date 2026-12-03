@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import time
 from typing import Any, Callable, Iterable
 
 from cloudg.inventory.aws_services._base import rel
@@ -22,13 +21,6 @@ from cloudg.inventory.azure_graph.helpers import (
     sanitize,
     subscription_of,
     subscription_ref,
-)
-from cloudg.inventory.azure_graph.query import (
-    containers_query,
-    defender_query,
-    resources_query,
-    role_assignments_query,
-    run_query,
 )
 from cloudg.inventory.azure_graph.registry import _COMMON, _EXTRACTORS, _ROW_HANDLERS, _Draft
 from cloudg.schema.models import AssetType, CloudAsset, CloudProvider, EdgeType
@@ -341,62 +333,73 @@ class AzureAssetBuilder:
                 self._role_definitions.setdefault(guid, row)
 
     def add_defender_pricings(self, rows: Iterable[dict[str, Any]]) -> None:
-        sub_ref = subscription_ref(self.subscription_id)
+        """Defender for Cloud pricing rows.
+
+        A subscription-level plan becomes a THREAT_DETECTOR asset; a plan set
+        on one resource is kept as an override for the coverage pass.
+        """
         self._pricings_seen = True
         for row in rows:
             if not isinstance(row, dict):
                 continue
             if _lower(row.get("type")) not in ("", "microsoft.security/pricings"):
                 continue
-            props = row.get("properties") or {}
             plan = row.get("name") or str(row.get("id", "")).rsplit("/", 1)[-1]
-            if not plan:
-                continue
-            resource = _pricing_resource(row.get("id"))
-            if resource:  # a resource-level override of a subscription plan
-                self._pricing_overrides[f"{resource.lower()}|{plan.lower()}"] = (
-                    _lower(_get(props, "pricingTier")) == "standard"
-                )
-                continue
-            tier = _get(props, "pricingTier")
-            enabled = _lower(tier) == "standard"
-            service = f"defender-{plan.lower()}"
-            md: dict[str, Any] = {
-                "security_service": service,
-                "enabled": enabled,
-                "pricing_tier": tier,
-                "sub_plan": _get(props, "subPlan"),
-                "resource_type": "microsoft.security/pricings",
-                "aliases": [f"azure-security:{service}:{self.subscription_id}"],
-            }
-            if enabled:
-                md["relations"] = [
-                    rel(
-                        sub_ref,
-                        EdgeType.MONITORS,
-                        "MONITORED_BY",
-                        description=f"Defender for Cloud plan {plan}",
-                    )
-                ]
-                extensions = [e for e in _get(props, "extensions") or [] if isinstance(e, dict)]
-                if extensions:
-                    md["extensions"] = [
-                        {"name": _get(e, "name"), "enabled": _get(e, "isEnabled")}
-                        for e in extensions
-                    ]
-            else:
-                md["status"] = "not enabled"
-            self._extra.append(
-                CloudAsset(
-                    arn=row.get("id") or f"{sub_ref}/providers/Microsoft.Security/pricings/{plan}",
-                    name=f"Defender for Cloud: {plan}" + ("" if enabled else " (not enabled)"),
-                    asset_type=AssetType.THREAT_DETECTOR,
-                    provider=CloudProvider.AZURE,
-                    region="global",
-                    account_id=self.subscription_id,
-                    metadata=md,
-                )
+            if plan:
+                self._add_pricing(row, plan)
+
+    def _add_pricing(self, row: dict[str, Any], plan: str) -> None:
+        props = row.get("properties") or {}
+        resource = _pricing_resource(row.get("id"))
+        if resource:  # a resource-level override of a subscription plan
+            self._pricing_overrides[f"{resource.lower()}|{plan.lower()}"] = (
+                _lower(_get(props, "pricingTier")) == "standard"
             )
+            return
+        md = self._pricing_metadata(plan, props)
+        sub_ref = subscription_ref(self.subscription_id)
+        self._extra.append(
+            CloudAsset(
+                arn=row.get("id") or f"{sub_ref}/providers/Microsoft.Security/pricings/{plan}",
+                name=f"Defender for Cloud: {plan}" + ("" if md["enabled"] else " (not enabled)"),
+                asset_type=AssetType.THREAT_DETECTOR,
+                provider=CloudProvider.AZURE,
+                region="global",
+                account_id=self.subscription_id,
+                metadata=md,
+            )
+        )
+
+    def _pricing_metadata(self, plan: str, props: dict[str, Any]) -> dict[str, Any]:
+        """Metadata of a subscription plan; an enabled plan MONITORS the subscription."""
+        tier = _get(props, "pricingTier")
+        enabled = _lower(tier) == "standard"
+        service = f"defender-{plan.lower()}"
+        md: dict[str, Any] = {
+            "security_service": service,
+            "enabled": enabled,
+            "pricing_tier": tier,
+            "sub_plan": _get(props, "subPlan"),
+            "resource_type": "microsoft.security/pricings",
+            "aliases": [f"azure-security:{service}:{self.subscription_id}"],
+        }
+        if not enabled:
+            md["status"] = "not enabled"
+            return md
+        md["relations"] = [
+            rel(
+                subscription_ref(self.subscription_id),
+                EdgeType.MONITORS,
+                "MONITORED_BY",
+                description=f"Defender for Cloud plan {plan}",
+            )
+        ]
+        extensions = [e for e in _get(props, "extensions") or [] if isinstance(e, dict)]
+        if extensions:
+            md["extensions"] = [
+                {"name": _get(e, "name"), "enabled": _get(e, "isEnabled")} for e in extensions
+            ]
+        return md
 
     # ── output ──
 
@@ -551,88 +554,3 @@ def build_assets(
     builder = AzureAssetBuilder(subscription_id, discovered_via)
     builder.add_rows(rows)
     return builder.build()
-
-
-def collect_subscription_graph(
-    client: Any,
-    subscription_id: str,
-    *,
-    role_assignments: bool = True,
-    defender: bool = True,
-    errors: dict[str, str] | None = None,
-    tasks: Iterable[str] | None = None,
-    recorder: Any = None,
-    keep_row: Callable[[dict[str, Any]], bool] | None = None,
-) -> AzureAssetBuilder:
-    """Query ARG for one subscription and return a populated builder.
-
-    The ``resources`` query must succeed (its exception propagates so the
-    caller can fall back to the SDK path); the container, role-assignment
-    and Defender queries are best-effort and record failures in ``errors``.
-    The other Resource Graph tables (policy, security, backup, Kubernetes
-    configuration, network manager, guest configuration, maintenance,
-    insights) and the management-group role assignments and role
-    definitions are best-effort too: their failures become FAILED coverage
-    records on ``recorder``.
-
-    Args:
-        tasks: Task names to run (:mod:`.families`); None runs every task.
-        recorder: :class:`~.families.TaskRecorder` for per-task coverage.
-        keep_row: Predicate filtering the ``resources`` rows (``--services``).
-    """
-    from cloudg.inventory.azure_graph.families import TaskRecorder
-    from cloudg.inventory.azure_graph.tables import collect_tables
-
-    errors = errors if errors is not None else {}
-    rec = recorder if recorder is not None else TaskRecorder()
-    selected = set(tasks) if tasks is not None else None
-
-    def on(task: str) -> bool:
-        if selected is None or task in selected:
-            return True
-        rec.skip(task, "not selected (inventory.services)")
-        return False
-
-    subs = [subscription_id]
-    builder = AzureAssetBuilder(subscription_id, "resource-graph")
-    started = time.time()
-    resource_rows = run_query(client, resources_query(subscription_id), subscriptions=subs)
-    if keep_row is not None:
-        resource_rows = [r for r in resource_rows if keep_row(r)]
-    builder.add_rows(resource_rows)
-    rec.record("resources", "SUCCESS", len(resource_rows), started=started)
-    builder.include_subscription()
-    started = time.time()
-    container_rows: list[dict[str, Any]] = []
-    try:
-        container_rows = run_query(client, containers_query(subscription_id), subscriptions=subs)
-        builder.add_containers(container_rows)
-        rec.record("resource_containers", "SUCCESS", len(container_rows), started=started)
-    except Exception as exc:
-        errors["resource_graph_containers"] = str(exc)
-    if role_assignments and on("role_assignments"):
-        started = time.time()
-        try:
-            rows = run_query(client, role_assignments_query(subscription_id), subscriptions=subs)
-            builder.add_role_assignments(rows)
-            rec.record("role_assignments", "SUCCESS", len(rows), started=started)
-        except Exception as exc:
-            errors["resource_graph_role_assignments"] = str(exc)
-    if defender and on("defender_pricings"):
-        started = time.time()
-        try:
-            rows = run_query(client, defender_query(subscription_id), subscriptions=subs)
-            builder.add_defender_pricings(rows)
-            rec.record("defender_pricings", "SUCCESS", len(rows), started=started)
-        except Exception as exc:
-            errors["resource_graph_defender"] = str(exc)
-    collect_tables(
-        client,
-        builder,
-        subscription_id,
-        on=on,
-        recorder=rec,
-        container_rows=container_rows,
-        role_assignments=role_assignments,
-    )
-    return builder

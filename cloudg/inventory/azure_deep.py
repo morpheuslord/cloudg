@@ -98,8 +98,12 @@ _PLANE_TASKS = ("search_data_plane", "synapse_data_plane")
 
 @dataclass
 class AzureDeepOptions:
-    """Depth options of :class:`AzureDeepInventoryCollector` (all on by default)."""
+    """Depth options of :class:`AzureDeepInventoryCollector` (all on by default).
 
+    ``use_resource_graph`` set False forces the per-service SDK path.
+    """
+
+    use_resource_graph: bool = True
     services: list[str] | None = None
     exclude_services: list[str] | None = None
     child_resources: bool = True
@@ -121,14 +125,14 @@ class AzureDeepInventoryCollector(AzureCollector):
         graph_client_factory: ``credential -> client`` building an object
             with ``resources(QueryRequest)`` (injectable for tests). Defaults
             to ``azure.mgmt.resourcegraph.ResourceGraphClient``.
-        use_resource_graph: Set False to force the per-service SDK path.
         arm_client_factory: ``credential -> client`` with ``list(path,
             api_version, **params)``, ``get(...)`` and ``post(...)`` for ARM
             REST (injectable for tests). Defaults to
             :func:`~cloudg.inventory.azure_graph.rest.default_arm_client_factory`.
         dataplane_client_factory: ``(credential, base_url, scope) -> client``
             for the AI Search and Synapse data planes.
-        options: :class:`AzureDeepOptions` (or keyword arguments of it).
+        options: :class:`AzureDeepOptions` (or keyword arguments of it, such
+            as ``use_resource_graph=False`` to force the per-service SDK path).
 
     Attributes:
         collection_mode: ``"resource-graph"`` or ``"sdk"`` after :meth:`collect`.
@@ -145,7 +149,6 @@ class AzureDeepInventoryCollector(AzureCollector):
         credential: Any,
         subscription_id: str,
         graph_client_factory: Callable[[Any], Any] | None = None,
-        use_resource_graph: bool = True,
         *,
         arm_client_factory: Callable[[Any], Any] | None = None,
         dataplane_client_factory: Callable[[Any, str, str], Any] | None = None,
@@ -159,7 +162,6 @@ class AzureDeepInventoryCollector(AzureCollector):
             self.arm_client_factory = arm_client_factory
         if dataplane_client_factory is not None:
             self.dataplane_client_factory = dataplane_client_factory
-        self._use_resource_graph = use_resource_graph
         self.options = options or AzureDeepOptions(**option_kwargs)
         self.collection_mode: str | None = None
         self.coverage = CollectionCoverage(provider="azure", account_id=subscription_id)
@@ -425,7 +427,7 @@ class AzureDeepInventoryCollector(AzureCollector):
         self.service_errors = {}
         self.coverage = CollectionCoverage(provider="azure", account_id=self._subscription_id)
         assets: list[CloudAsset] | None = None
-        if self._use_resource_graph:
+        if self.options.use_resource_graph:
             try:
                 assets = await self._collect_via_graph()
                 self.collection_mode = "resource-graph"

@@ -813,8 +813,9 @@ self-loops are dropped.
 
 ### 8.1 Collection paths
 
-`AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None,
-use_resource_graph=True)`:
+`AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None, *,
+use_resource_graph=True, ...)`, where `use_resource_graph` is one of the `AzureDeepOptions`
+keyword options:
 
 - **Resource Graph** (default, needs `azure-mgmt-resourcegraph`):
   `collect_subscription_graph(client, subscription_id, *, role_assignments=True,
@@ -1864,7 +1865,7 @@ Kept stable across 0.6.x (breaking them needs a minor version bump and a changel
 
 - `cloudg.inventory` exports and their constructor signatures:
   `AWSDeepInventoryCollector(session, region="us-east-1", account_id=None, tagging_sweep=True, **options)`,
-  `AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None, use_resource_graph=True)`,
+  `AzureDeepInventoryCollector(credential, subscription_id, graph_client_factory=None, **options)` (`use_resource_graph` is a keyword option),
   `GCPDeepInventoryCollector(project_id, credentials=None, **options)`,
   `InventoryMapper(config, tagging_sweep=None)`, `RelationshipLinker(assets, materialize_external=True)`,
   `DependencyGraph(assets, edges, include_hierarchy=False)`,
