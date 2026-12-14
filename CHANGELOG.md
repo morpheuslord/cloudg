@@ -43,6 +43,7 @@ Changed:
 
 - The deep AWS inventory reads route tables and network ACLs with paginators. The first request is the same call as before, so the output is the same whenever the old call returned everything; accounts whose listing was truncated now get every page.
 - SECURITY.md lists 1.0.x as supported, and keeps 0.8.x supported for security fixes so teams can move at their own pace.
+- The new identity and attack-path modules are split into smaller private helper modules, each under 500 lines, so `cloudg.identity.aws_privesc`, `aws_trust`, `azure`, `cloudg.graph.attack_paths`, `diff` and `cloudg.cli_paths` keep every name importable while their outputs stay byte for byte the same. `aws_policy.evaluate` also takes its options as one `EvaluationRequest`, and `rank_attack_paths` and `find_ranked_attack_paths` as one `PathSearchOptions`; the keyword arguments they took before still work and override it. `AnalysisConfig` is defined in `cloudg.config_analysis` and still imported from `cloudg.config`. Three source keys in `azure_primitives.yaml` that scanners read as credentials are renamed, with the same links. The fuzz harnesses check their properties with a helper that, unlike `assert`, still runs under `python -O`.
 
 Documentation:
 
