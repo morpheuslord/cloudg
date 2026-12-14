@@ -18,7 +18,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from _harness import instrumented, main, text
+from _harness import check, instrumented, main, text
 
 with instrumented():
     from cloudg.inventory.aws_services._base import (
@@ -97,31 +97,31 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
         doc = policy_document(raw)
     except RecursionError:
         return
-    assert isinstance(doc, dict)
+    check(isinstance(doc, dict))
 
     statements = policy_statements(raw)
     if not all(_iam_shaped(st) for st in statements):
         return
 
     for st in statements:
-        assert isinstance(_is_admin_statement(st), bool)
+        check(isinstance(_is_admin_statement(st), bool))
         for kind, principals in policy_principals(st).items():
-            assert isinstance(kind, str)
+            check(isinstance(kind, str))
             for principal in principals:
-                assert isinstance(principal_ref(principal), str)
-        assert all(isinstance(v, str) for v in _federated_subjects(st))
-        assert all(isinstance(v, str) for v in condition_values(st, "sts:ExternalId"))
+                check(isinstance(principal_ref(principal), str))
+        check(all(isinstance(v, str) for v in _federated_subjects(st)))
+        check(all(isinstance(v, str) for v in condition_values(st, "sts:ExternalId")))
         for resource in as_list(st.get("Resource")):
             # A wildcard tail is trimmed; any other wildcard names no single
             # resource (``arn:*`` trims to ``arn``, which matches nothing)
             target = _grant_target(str(resource))
-            assert target is None or (str(resource).startswith(target) and "*" not in target)
+            check(target is None or (str(resource).startswith(target) and "*" not in target))
 
     grants, _admin = _MAPPER._grant_relations([raw])
-    assert all(isinstance(r, dict) for r in grants)
+    check(all(isinstance(r, dict) for r in grants))
     trusts, info = _MAPPER._trust_relations(raw)
-    assert all(isinstance(r, dict) for r in trusts)
-    assert isinstance(info["publicly_assumable"], bool)
+    check(all(isinstance(r, dict) for r in trusts))
+    check(isinstance(info["publicly_assumable"], bool))
 
 
 if __name__ == "__main__":

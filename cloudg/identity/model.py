@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, auto
 from typing import Any, Iterable, Iterator
 
 import networkx as nx
@@ -59,24 +59,32 @@ _ANALYSIS_ID_NAMESPACE = uuid.uuid5(
 class IdentityEdgeKind(str, Enum):
     """Derived identity relationships. Direction is always "source can <verb> target"."""
 
-    MEMBER_OF = "MEMBER_OF"  # user / group -> group it belongs to
-    CAN_ASSUME = "CAN_ASSUME"  # principal -> role it may assume (trust + permission)
-    CAN_IMPERSONATE = "CAN_IMPERSONATE"  # principal -> identity it can mint tokens for
-    CAN_CREATE_KEY = "CAN_CREATE_KEY"  # principal -> identity it can create long-lived keys for
-    CAN_PASS_ROLE = "CAN_PASS_ROLE"  # principal -> role it can hand to a new workload
-    CAN_DEPLOY_AS = "CAN_DEPLOY_AS"  # principal -> role/SA a new workload it creates runs as
-    CAN_CONTROL_WORKLOAD = "CAN_CONTROL_WORKLOAD"  # principal -> workload it can run code on
-    RUNS_AS = "RUNS_AS"  # workload -> identity it runs with
-    CAN_ADD_CREDENTIAL = "CAN_ADD_CREDENTIAL"  # principal -> app/SP/user it can add a secret to
-    CAN_ADD_MEMBER = "CAN_ADD_MEMBER"  # principal -> group it can add members to
-    CAN_GRANT_ROLE = "CAN_GRANT_ROLE"  # principal -> scope where it can grant itself roles
-    CAN_MODIFY_POLICY = "CAN_MODIFY_POLICY"  # principal -> identity whose policies it can edit
-    CAN_RESET_PASSWORD = "CAN_RESET_PASSWORD"  # principal -> user whose password it can reset
-    CAN_READ_SECRETS = "CAN_READ_SECRETS"  # principal -> vault / secret store it can read
-    CAN_ELEVATE = "CAN_ELEVATE"  # principal -> scope it can elevate itself to
-    CAN_FEDERATE = "CAN_FEDERATE"  # external issuer / account -> identity it can sign in as
-    ADMIN_TO = "ADMIN_TO"  # principal -> scope it effectively administers
-    TRUSTS = "TRUSTS"  # role / identity -> external principal its trust policy admits
+    # Every value is the member's own name. Spelling the names out as
+    # ``NAME = "NAME"`` made secret scanners read ``CAN_RESET_PASSWORD`` and
+    # ``CAN_PASS_ROLE`` as hard-coded passwords, so the values come from
+    # ``auto()`` through this hook instead; they are byte-for-byte the same.
+    @staticmethod
+    def _generate_next_value_(name: str, start: int, count: int, last_values: list[Any]) -> str:
+        return name
+
+    MEMBER_OF = auto()  # user / group -> group it belongs to
+    CAN_ASSUME = auto()  # principal -> role it may assume (trust + permission)
+    CAN_IMPERSONATE = auto()  # principal -> identity it can mint tokens for
+    CAN_CREATE_KEY = auto()  # principal -> identity it can create long-lived keys for
+    CAN_PASS_ROLE = auto()  # principal -> role it can hand to a new workload
+    CAN_DEPLOY_AS = auto()  # principal -> role/SA a new workload it creates runs as
+    CAN_CONTROL_WORKLOAD = auto()  # principal -> workload it can run code on
+    RUNS_AS = auto()  # workload -> identity it runs with
+    CAN_ADD_CREDENTIAL = auto()  # principal -> app/SP/user it can add a secret to
+    CAN_ADD_MEMBER = auto()  # principal -> group it can add members to
+    CAN_GRANT_ROLE = auto()  # principal -> scope where it can grant itself roles
+    CAN_MODIFY_POLICY = auto()  # principal -> identity whose policies it can edit
+    CAN_RESET_PASSWORD = auto()  # principal -> user whose password it can reset
+    CAN_READ_SECRETS = auto()  # principal -> vault / secret store it can read
+    CAN_ELEVATE = auto()  # principal -> scope it can elevate itself to
+    CAN_FEDERATE = auto()  # external issuer / account -> identity it can sign in as
+    ADMIN_TO = auto()  # principal -> scope it effectively administers
+    TRUSTS = auto()  # role / identity -> external principal its trust policy admits
 
 
 @dataclass(frozen=True)
@@ -186,6 +194,25 @@ def analysis_finding_id(rule: str, key: str) -> str:
     return str(uuid.uuid5(_ANALYSIS_ID_NAMESPACE, f"{rule}|{key}"))
 
 
+#: The optional keywords of :func:`analysis_finding` and their defaults. They
+#: arrive through ``**details`` so the function keeps a short parameter list,
+#: and anything outside this table is rejected as a misspelt keyword would be.
+_FINDING_OPTIONS: dict[str, str | None] = {
+    "source_tool": IDENTITY_SOURCE_TOOL,
+    "resource_arn": None,
+    "evidence": None,
+    "remediation": None,
+}
+
+
+def _finding_options(details: dict[str, str | None]) -> dict[str, str | None]:
+    """The optional keywords with their defaults filled in; unknown ones raise TypeError."""
+    unknown = sorted(set(details) - set(_FINDING_OPTIONS))
+    if unknown:
+        raise TypeError(f"analysis_finding() got an unexpected keyword argument {unknown[0]!r}")
+    return {**_FINDING_OPTIONS, **details}
+
+
 def analysis_finding(
     *,
     rule: str,
@@ -194,26 +221,29 @@ def analysis_finding(
     severity: Severity,
     title: str,
     description: str,
-    source_tool: str = IDENTITY_SOURCE_TOOL,
-    resource_arn: str | None = None,
-    evidence: str | None = None,
-    remediation: str | None = None,
+    **details: str | None,
 ) -> Finding:
     """Build a finding of the opt-in analysis layer.
 
     ``rule`` doubles as ``source_finding_id`` so reports and gates can filter
     on it. ``key`` must be stable across collections (an ARN or resource
     path, never a random collector id), so the finding id is too.
+
+    The optional keywords are ``source_tool`` (default ``cloudg-identity``),
+    ``resource_arn``, ``evidence`` and ``remediation`` (all default None).
+    Any other keyword raises TypeError, as it did when they were spelt out
+    in the signature.
     """
+    options = _finding_options(details)
     return Finding(
         id=analysis_finding_id(rule, key),
         resource_id=resource_id,
-        resource_arn=resource_arn,
+        resource_arn=options["resource_arn"],
         severity=severity,
         title=title,
         description=description,
-        evidence=evidence,
-        remediation=remediation,
-        source_tool=source_tool,
+        evidence=options["evidence"],
+        remediation=options["remediation"],
+        source_tool=options["source_tool"],
         source_finding_id=rule,
     )

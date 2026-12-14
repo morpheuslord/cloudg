@@ -12,7 +12,7 @@ import csv
 import io
 import sys
 
-from _harness import instrumented, main, split, text
+from _harness import check, instrumented, main, split, text
 
 with instrumented():
     from cloudg.renderers.csv_export import _FORMULA_PREFIXES, CSVExporter
@@ -25,13 +25,13 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
     cells = [CSVExporter._cell(value) for value in values]
 
     for cell in cells:
-        assert isinstance(cell, str)
-        assert not cell.startswith(_FORMULA_PREFIXES), cell
+        check(isinstance(cell, str))
+        check(not cell.startswith(_FORMULA_PREFIXES), cell)
 
     buffer = io.StringIO(newline="")
     csv.writer(buffer, quoting=csv.QUOTE_MINIMAL).writerow(cells)
     buffer.seek(0)
-    assert next(csv.reader(buffer)) == cells
+    check(next(csv.reader(buffer)) == cells)
 
 
 if __name__ == "__main__":

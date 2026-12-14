@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import sys
 
-from _harness import instrumented, main, text
+from _harness import check, instrumented, main, text
 
 with instrumented():
     from cloudg.schema.versioning import OUTPUT_SCHEMA, SchemaVersion
@@ -24,7 +24,7 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
     parsed = SchemaVersion.parse(raw)
     if parsed is not None:
         major, minor = parsed
-        assert SchemaVersion.parse(f"{major}.{minor}") == parsed, raw
+        check(SchemaVersion.parse(f"{major}.{minor}") == parsed, raw)
 
     try:
         doc = json.loads(raw)
@@ -33,11 +33,11 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
 
     read = OUTPUT_SCHEMA.read(doc, source="fuzz")
     if isinstance(doc, dict):
-        assert OUTPUT_SCHEMA.key not in read
-        assert OUTPUT_SCHEMA.read(OUTPUT_SCHEMA.stamp(read), source="fuzz") == read
+        check(OUTPUT_SCHEMA.key not in read)
+        check(OUTPUT_SCHEMA.read(OUTPUT_SCHEMA.stamp(read), source="fuzz") == read)
     else:
-        assert read is doc
-        assert OUTPUT_SCHEMA.stamp(doc) is doc
+        check(read is doc)
+        check(OUTPUT_SCHEMA.stamp(doc) is doc)
 
 
 if __name__ == "__main__":
