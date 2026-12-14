@@ -122,6 +122,11 @@ class AWSConfig(BaseModel):
     max_retries: int = Field(default=10, ge=1, le=30)
     retry_mode: str = Field(default="adaptive", pattern="^(legacy|standard|adaptive)$")
     organization: AWSOrganizationConfig = Field(default_factory=AWSOrganizationConfig)
+    extended_network_edges: bool = Field(
+        default=False,
+        description="Also emit IPv6, security-group-reference and prefix-list rule edges, "
+        "NACL allow-rule edges and route state (adds exposure findings; off keeps today's edges)",
+    )
 
 
 class AzureConfig(BaseModel):
