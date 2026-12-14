@@ -10,18 +10,13 @@ normaliser's cross-scanner matching helpers.
 
 This harness found that valid JSON of the wrong shape (``[1]`` as a
 Checkov report, ``{"Results": "x"}`` for Trivy, a Checkov ``check_id``
-that is a list, a Prowler OCSF ``finding_info.uid`` that is an object)
-raised ``AttributeError`` or ``TypeError`` from the Checkov, Trivy and
-Prowler parsers. They check shapes now, so ``KNOWN_GAP_ERRORS`` is empty
-and any such error from them fails the run.
-
-One known gap remains: the ScoutSuite parser still assumes its values
-have the schema's types (``{"services": "x"}`` raises ``AttributeError``),
-so for ScoutSuite reports alone the harness accepts those two errors
-(``KNOWN_SCOUTSUITE_GAP_ERRORS``). The fuzz job keeps finding everything
-else there: other exceptions, hangs, runaway memory, and findings that
-break the checks below. Set that tuple to ``()`` once the ScoutSuite
-parser checks shapes too.
+that is a list, a Prowler OCSF ``finding_info.uid`` that is an object,
+``{"services": "x"}`` for ScoutSuite) raised ``AttributeError`` or
+``TypeError`` from the parsers. They all check shapes now (W11 for
+Checkov, Trivy and Prowler, W13 for ScoutSuite), so ``KNOWN_GAP_ERRORS``
+and ``KNOWN_SCOUTSUITE_GAP_ERRORS`` are both empty and any such error
+fails the run, as do hangs, runaway memory, and findings that break the
+checks below.
 """
 
 from __future__ import annotations
@@ -56,8 +51,9 @@ REPORTS = (
 #: (see the module docstring)
 KNOWN_GAP_ERRORS: tuple[type[Exception], ...] = ()
 
-#: The same, for ScoutSuite reports only, until its parser checks shapes
-KNOWN_SCOUTSUITE_GAP_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError)
+#: The same, for ScoutSuite reports only; empty since its parser checks
+#: shapes too (W13). Kept so callers that name it still work.
+KNOWN_SCOUTSUITE_GAP_ERRORS: tuple[type[Exception], ...] = ()
 
 _workdir: Path | None = None
 

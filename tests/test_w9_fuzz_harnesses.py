@@ -165,11 +165,12 @@ def test_iam_harness_skips_documents_iam_would_reject(load, monkeypatch):
 )
 def test_scanner_harness_accepts_the_known_parser_gaps(load, data):
     harness = load("scanner_reports")
-    # The Checkov and Trivy gaps are fixed (W11); only ScoutSuite's remains
+    # The Checkov and Trivy gaps are fixed (W11), and ScoutSuite's (W13)
     assert harness.KNOWN_GAP_ERRORS == ()
-    assert harness.KNOWN_SCOUTSUITE_GAP_ERRORS == (AttributeError, TypeError)
+    assert harness.KNOWN_SCOUTSUITE_GAP_ERRORS == ()
     harness.TestOneInput(data)  # Checkov and Trivy, default and strict mode
     harness.TestOneInput(b'\x03scoutsuite_results =\n{"services": "x"}')
+    harness.TestOneInput(b'\x83scoutsuite_results =\n{"services": "x"}')
 
 
 def test_scanner_harness_checks_findings_after_the_parse(load, monkeypatch):
