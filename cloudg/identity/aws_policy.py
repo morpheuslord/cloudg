@@ -51,15 +51,17 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, IntEnum
 from functools import lru_cache
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence, TypedDict, Unpack
 from urllib.parse import unquote
 
 __all__ = [
     "Decision",
     "Evaluation",
+    "EvaluationOptions",
+    "EvaluationRequest",
     "Mode",
     "PolicySet",
     "Statement",
@@ -531,26 +533,31 @@ def _decide(grant: _M, tally: _Tally, mode: Mode) -> Evaluation:
     return Evaluation(Decision.CONDITIONAL, keys, possibly_denied=tally.deny is _M.MAYBE)
 
 
-def evaluate(
-    policies: PolicySet,
-    action: str,
-    resource: str | None,
-    *,
-    context: Mapping[str, Any] | None = None,
-    mode: Mode = Mode.ATTACKER,
-    identity_required: bool = True,
-    boundary_required: bool = True,
-    resource_policy: Sequence[Statement] = (),
-    principal_arn: str | None = None,
-    same_account: bool = True,
-) -> Evaluation:
-    """Evaluate one request against a principal's policies.
+class EvaluationOptions(TypedDict, total=False):
+    """The optional inputs of :func:`evaluate`, as keyword arguments.
 
-    Args:
-        policies: the principal's identity policies, boundary and SCP levels.
-        action: ``service:Action``; ``"*"`` asks whether *every* action is
-            allowed (used for the admin check).
-        resource: resource ARN, ``"*"``, or None for "some resource".
+    Same names and meaning as the fields of :class:`EvaluationRequest`;
+    callers that pass them one by one keep working unchanged.
+    """
+
+    context: Mapping[str, Any] | None
+    mode: Mode
+    identity_required: bool
+    boundary_required: bool
+    resource_policy: Sequence[Statement]
+    principal_arn: str | None
+    same_account: bool
+
+
+@dataclass(frozen=True)
+class EvaluationRequest:
+    """The optional inputs of one :func:`evaluate` call, kept together.
+
+    Grouping them keeps the evaluator's signature short and lets a caller
+    build the request once and reuse it. Every field defaults to what
+    :func:`evaluate` assumes when it is not given.
+
+    Attributes:
         context: statically known condition keys (``aws:username``,
             ``iam:PassedToService``, ...). Every other key is unknown.
         mode: how unknown conditions are read (see :class:`Mode`).
@@ -565,15 +572,53 @@ def evaluate(
         principal_arn: the caller, needed to match ``resource_policy``.
         same_account: whether caller and resource are in one account.
     """
-    tally = _Tally(context or {}, action, resource)
+
+    context: Mapping[str, Any] | None = None
+    mode: Mode = Mode.ATTACKER
+    identity_required: bool = True
+    boundary_required: bool = True
+    resource_policy: Sequence[Statement] = ()
+    principal_arn: str | None = None
+    same_account: bool = True
+
+
+_DEFAULT_REQUEST = EvaluationRequest()
+
+
+def evaluate(
+    policies: PolicySet,
+    action: str,
+    resource: str | None,
+    *,
+    request: EvaluationRequest | None = None,
+    **options: Unpack[EvaluationOptions],
+) -> Evaluation:
+    """Evaluate one request against a principal's policies.
+
+    Args:
+        policies: the principal's identity policies, boundary and SCP levels.
+        action: ``service:Action``; ``"*"`` asks whether *every* action is
+            allowed (used for the admin check).
+        resource: resource ARN, ``"*"``, or None for "some resource".
+        request: the optional inputs (context, mode, resource policy, ...)
+            as one :class:`EvaluationRequest`; None means all defaults.
+        **options: the same inputs as keyword arguments (``context=``,
+            ``mode=``, ...), as earlier releases took them. They override
+            the matching fields of ``request``; an unknown name is a
+            TypeError.
+    """
+    req = request or _DEFAULT_REQUEST
+    if options:
+        req = replace(req, **options)
+    tally = _Tally(req.context or {}, action, resource)
     for layer in _layers(policies):
         tally.note_denies(layer)
-    tally.note_denies(resource_policy, principal_arn)
-    grant = _grant(policies, tally, identity_required, boundary_required)
-    if resource_policy:
-        rp = tally.best_allow(resource_policy, principal_arn)
-        grant = max(grant, rp) if same_account else min(grant, rp)
-    return _decide(grant, tally, mode)
+    tally.note_denies(req.resource_policy, req.principal_arn)
+    grant = _grant(policies, tally, req.identity_required, req.boundary_required)
+    if req.resource_policy:
+        rp = tally.best_allow(req.resource_policy, req.principal_arn)
+        grant = max(grant, rp) if req.same_account else min(grant, rp)
+    return _decide(grant, tally, req.mode)
 
 
 def _layers(policies: PolicySet) -> list[tuple[Statement, ...]]:
