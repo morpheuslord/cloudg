@@ -10,13 +10,17 @@ or `cloudg map` wrote, runs the opt-in analyses of
   of principals that can reach tier zero, plus, with ``--ports``, the ports
   the internet reaches on each node;
 - ``paths-findings.json``: the ``CLOUDG-IAM-*``, ``CLOUDG-PATH-*`` and
-  ``CLOUDG-NET-001`` findings.
+  ``CLOUDG-NET-001`` findings;
+- with ``--exact``, ``reachability-exact.json``: the port walk refined by
+  each provider's rule order and deny rules (definite, possible and
+  blocked traffic per node), and its ``CLOUDG-NET-002`` findings in
+  paths-findings.json.
 
 Nothing existing is read for writing or changed: findings.json and the
 other outputs stay as they were. The same analyses run inside `cloudg run`
 and `cloudg map` when the ``analysis`` section of config.yaml (or their
-``--identity-paths`` / ``--attack-paths`` / ``--port-reachability`` flags)
-turns them on; :func:`write_configured_analysis` is that hook, and it does
+``--identity-paths`` / ``--attack-paths`` / ``--port-reachability`` /
+``--exact-reachability`` flags) turns them on; :func:`write_configured_analysis` is that hook, and it does
 nothing at all while every switch is off.
 """
 
@@ -44,6 +48,7 @@ from cloudg.identity.engine import (
     AttackPathOptions,
     AttackPathResult,
     CombinedIdentityGraph,
+    ExactReachabilityResult,
     IdentityAnalysisError,
     IdentityOptions,
     PortReachabilityResult,
@@ -62,6 +67,7 @@ __all__ = [
     "EXIT_PATH_FINDINGS",
     "IDENTITY_GRAPH_FILE",
     "PATHS_FINDINGS_FILE",
+    "REACHABILITY_EXACT_FILE",
     "AnalysisOutputs",
     "AnalysisPlan",
     "LoadedInventory",
@@ -80,6 +86,7 @@ __all__ = [
 IDENTITY_GRAPH_FILE = "identity-graph.json"
 ATTACK_PATHS_FILE = "attack-paths.json"
 PATHS_FINDINGS_FILE = "paths-findings.json"
+REACHABILITY_EXACT_FILE = "reachability-exact.json"
 
 #: Exit status with --fail-on when a path finding is at or above the threshold
 EXIT_PATH_FINDINGS = 1
@@ -97,7 +104,7 @@ _MODEL_FILES = ("findings.json", "inventory-map.json")
 _COLLECT_FILES = ("inventory-aws.json", "inventory-azure.json", "inventory-gcp.json")
 
 # Config switches and the run / map flags that override them
-_FLAG_FIELDS = ("identity_paths", "attack_paths", "port_reachability")
+_FLAG_FIELDS = ("identity_paths", "attack_paths", "port_reachability", "exact_reachability")
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -208,6 +215,8 @@ class AnalysisPlan:
     The identity graph is derived whenever ``identity`` or ``attack_paths``
     is on (paths run over it); ``identity`` decides whether
     ``identity-graph.json`` and the ``CLOUDG-IAM-*`` findings are written.
+    ``exact`` adds the provider-exact refinement and implies ``ports``: it
+    refines the port walk, which then runs and is written too.
     """
 
     identity: bool = True
@@ -216,21 +225,34 @@ class AnalysisPlan:
     providers: tuple[str, ...] | None = None
     identity_options: IdentityOptions = field(default_factory=IdentityOptions)
     path_options: AttackPathOptions = field(default_factory=AttackPathOptions)
+    exact: bool = False
+
+    @property
+    def port_walk(self) -> bool:
+        """True when the port walk runs: asked for, or needed by ``exact``."""
+        return self.ports or self.exact
 
     def parameters(self) -> dict[str, Any]:
-        """The settings, as recorded in attack-paths.json."""
+        """The settings, as recorded in attack-paths.json.
+
+        ``exact`` is recorded only when it is on, so attack-paths.json is
+        byte-for-byte what it was for every run that does not ask for it.
+        """
         opts = self.path_options
-        return {
+        params = {
             "attack_paths": self.attack_paths,
             "crown_jewels": sorted(opts.crown_jewels),
             "identity": self.identity,
             "k": opts.k,
             "max_hops": opts.max_hops,
-            "ports": self.ports,
+            "ports": self.port_walk,
             "providers": list(self.providers) if self.providers is not None else None,
             "target_types": sorted(opts.target_types),
             "time_budget_s": opts.time_budget_s,
         }
+        if self.exact:
+            params["exact"] = True
+        return params
 
 
 @dataclass
@@ -242,15 +264,15 @@ class AnalysisOutputs:
     identity_findings: list[Finding] = field(default_factory=list)
     attack: AttackPathResult | None = None
     ports: PortReachabilityResult | None = None
+    exact: ExactReachabilityResult | None = None
 
     @property
     def findings(self) -> list[Finding]:
         """Every new finding, sorted by rule, resource and id."""
         items = list(self.identity_findings)
-        if self.attack is not None:
-            items += self.attack.findings
-        if self.ports is not None:
-            items += self.ports.findings
+        for result in (self.attack, self.ports, self.exact):
+            if result is not None:
+                items += result.findings
         return sort_findings({f.id: f for f in items}.values())
 
     def documents(self) -> dict[str, Any]:
@@ -266,6 +288,8 @@ class AnalysisOutputs:
             if self.ports is not None:
                 body["port_reachability"] = self.ports.to_json()
             docs[ATTACK_PATHS_FILE] = OUTPUT_SCHEMA.stamp(sorted_json(body))
+        if self.exact is not None:
+            docs[REACHABILITY_EXACT_FILE] = OUTPUT_SCHEMA.stamp(self.exact.to_json())
         findings = self.findings
         counts = Counter(f.severity.value for f in findings)
         body = {
@@ -300,8 +324,10 @@ def analyse(
         )
     if plan.attack_paths:
         out.attack = engine.run_attack_paths(graph, out.identity, options=plan.path_options)
-    if plan.ports:
+    if plan.port_walk:
         out.ports = engine.run_port_reachability(graph)
+    if plan.exact and out.ports is not None:
+        out.exact = engine.run_exact_reachability(graph, assets, tier_a=out.ports.tier)
     return out
 
 
@@ -338,6 +364,8 @@ _SUMMARY_LABELS = {
     "tier_zero_exposure_share": "Principals reaching tier zero (%)",
     "truncated": "Search truncated",
     "port_findings": "Port findings",
+    "exact_definite_nodes": "Nodes definitely reached",
+    "exact_findings": "Exact port findings",
 }
 
 
@@ -362,6 +390,9 @@ def summary_counts(outputs: AnalysisOutputs) -> dict[str, Any]:
         counts["truncated"] = outputs.attack.report.truncated
     if outputs.ports is not None:
         counts["port_findings"] = len(outputs.ports.findings)
+    if outputs.exact is not None:
+        counts["exact_definite_nodes"] = outputs.exact.counts()["definite_nodes"]
+        counts["exact_findings"] = len(outputs.exact.findings)
     return counts
 
 
@@ -411,6 +442,7 @@ def show_outputs(outputs: AnalysisOutputs, written: dict[str, Path]) -> None:
         IDENTITY_GRAPH_FILE: "Identity graph",
         ATTACK_PATHS_FILE: "Attack paths",
         PATHS_FINDINGS_FILE: "Analysis findings",
+        REACHABILITY_EXACT_FILE: "Exact reachability",
     }
     for name, path in written.items():
         ui.artifact(labels[name], path)
@@ -439,16 +471,23 @@ def plan_from_config(analysis: Any) -> AnalysisPlan:
             known_accounts=_known_accounts(analysis.known_accounts_file)
         ),
         path_options=AttackPathOptions(k=analysis.top_k, max_hops=analysis.max_hops),
+        exact=bool(getattr(analysis, "exact_reachability", False)),
     )
 
 
 def analysis_flag_options(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Add the opt-in ``--identity-paths``, ``--attack-paths`` and
-    ``--port-reachability`` flags to a command (unset: the config decides)."""
+    """Add the opt-in ``--identity-paths``, ``--attack-paths``,
+    ``--port-reachability`` and ``--exact-reachability`` flags to a command
+    (unset: the config decides)."""
     specs = (
         ("identity_paths", "identity edges and CLOUDG-IAM-* findings"),
         ("attack_paths", "ranked attack paths and CLOUDG-PATH-* findings"),
         ("port_reachability", "port-aware exposure and CLOUDG-NET-001 findings"),
+        (
+            "exact_reachability",
+            "provider-exact exposure (reachability-exact.json, implies the port walk) "
+            "and CLOUDG-NET-002 findings",
+        ),
     )
     for name, what in reversed(specs):
         flag = name.replace("_", "-")
@@ -523,6 +562,7 @@ def _plan_from_options(opts: dict[str, Any]) -> AnalysisPlan:
         identity=True,
         attack_paths=True,
         ports=bool(opts["ports"]),
+        exact=bool(opts.get("exact")),
         providers=providers,
         identity_options=IdentityOptions(known_accounts=_known_accounts(opts["known_accounts"])),
         path_options=AttackPathOptions(
@@ -652,6 +692,12 @@ def _json_summary(outputs: AnalysisOutputs, written: dict[str, Path]) -> dict[st
     help="Add the port-aware exposure walk (CLOUDG-NET-001)",
 )
 @click.option(
+    "--exact",
+    is_flag=True,
+    help="Also evaluate each provider's rule order and deny rules on the port walk "
+    "(implies --ports): writes reachability-exact.json and CLOUDG-NET-002 findings",
+)
+@click.option(
     "--known-accounts",
     type=click.Path(exists=True, dir_okay=False),
     default=None,
@@ -683,7 +729,8 @@ def paths(ctx: click.Context, **opts: Any) -> None:
     and Entra, GCP IAM), attack-paths.json (ranked paths from internet entry
     points and principals to crown jewels, choke points, tier zero
     exposure) and paths-findings.json (CLOUDG-IAM-*, CLOUDG-PATH-* and, with
-    --ports, CLOUDG-NET-001). Existing files are left as they are.
+    --ports, CLOUDG-NET-001). --exact adds reachability-exact.json and
+    CLOUDG-NET-002. Existing files are left as they are.
 
     Path likelihoods rank paths; they are not calibrated probabilities.
 
@@ -694,6 +741,7 @@ def paths(ctx: click.Context, **opts: Any) -> None:
     \b
         cloudg paths -i reports
         cloudg paths -i reports/inventory-map.json --ports -k 20
+        cloudg paths -i reports --exact
         cloudg paths -i reports --crown-jewel arn:aws:s3:::payroll --fail-on high
     """
     ui.section("Identity and Attack Paths")

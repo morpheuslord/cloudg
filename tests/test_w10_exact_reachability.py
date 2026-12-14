@@ -164,16 +164,16 @@ class TestFindings:
         assert finding.severity == Severity.CRITICAL
         assert "PostgreSQL (5432)" in finding.title
 
-    def test_interfaces_are_skipped_as_for_cloudg_net_001(self):
-        """An interface with an ATTACHED_TO edge out hands its traffic on."""
+    def test_interface_attached_only_to_its_group_is_reported(self):
+        """An ENI's ATTACHED_TO edge to its own security group hands nothing on."""
         eni = vm_asset(["sg-1"], aid="eni").model_copy(
             update={"asset_type": AssetType.NETWORK_INTERFACE}
         )
         graph, assets = estate(WEB, open_nacl(), vm=eni)
         tier = ExactReachability(graph, assets=assets)
         assert tier.definite("eni") == _tcp(22, 443)
-        assert tier.findings() == []
-        assert PortAwareReachability(graph).findings() == []
+        assert [f.resource_id for f in tier.findings()] == ["eni"]
+        assert [f.resource_id for f in PortAwareReachability(graph).findings()] == ["eni"]
 
     def test_findings_are_a_subset_of_tier_a_findings(self):
         graph, assets = estate(WEB, [entry(90, "deny", protocol="6", ports=(22, 22))] + open_nacl())

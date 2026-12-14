@@ -90,11 +90,15 @@ import networkx as nx
 
 from cloudg.graph import _exact_aws, _exact_azure, _exact_gcp
 from cloudg.graph._exact_core import EMPTY, RuleRef, Segment, Verdict, unknown
-from cloudg.graph.port_reachability import NON_WORKLOAD_TYPES, PortAwareReachability
+from cloudg.graph.port_reachability import (
+    NON_WORKLOAD_TYPES,
+    PortAwareReachability,
+    hands_traffic_on,
+)
 from cloudg.graph.portset import PORTED_PROTOCOL_NAMES, PortSet
 from cloudg.graph.reachability import SENSITIVE_ASSET_TYPES, SENSITIVE_PORTS, asset_key
 from cloudg.identity.model import analysis_finding
-from cloudg.schema.models import AssetType, CloudAsset, EdgeType, Finding, Severity
+from cloudg.schema.models import AssetType, CloudAsset, Finding, Severity
 
 __all__ = [
     "EXACT_REACHABILITY_SOURCE_TOOL",
@@ -171,15 +175,26 @@ class ExactReachability:
     list the graph was built from (graph node ids are asset ids). The graph
     alone does not carry the rule order, deny rules or associations, so
     without ``assets`` every node is unmodelled and nothing is definite.
+    ``tier_a`` hands in a :class:`PortAwareReachability` already built over
+    the same ``graph`` (``cloudg paths --exact`` reuses the one ``--ports``
+    computed), so the walk runs once; by default a new one is made.
     Read-only over both; results are computed once and cached.
 
     >>> ExactReachability(graph, assets=assets).definite("web-1")  # doctest: +SKIP
     PortSet('tcp:443')
     """
 
-    def __init__(self, graph: nx.DiGraph, *, assets: Iterable[CloudAsset] | None = None) -> None:
+    def __init__(
+        self,
+        graph: nx.DiGraph,
+        *,
+        assets: Iterable[CloudAsset] | None = None,
+        tier_a: PortAwareReachability | None = None,
+    ) -> None:
+        if tier_a is not None and tier_a.graph is not graph:
+            raise ValueError("tier_a must be a PortAwareReachability over the same graph")
         self._graph = graph
-        self._tier_a = PortAwareReachability(graph)
+        self._tier_a = tier_a if tier_a is not None else PortAwareReachability(graph)
         self._assets = list(assets) if assets is not None else None
         self._by_id: dict[str, CloudAsset] = {}
         self._by_arn: dict[str, CloudAsset] = {}
@@ -361,15 +376,9 @@ class ExactReachability:
             return None
         if asset_type in NON_WORKLOAD_TYPES:
             return None
-        if asset_type in _INTERFACE_TYPES and self._hands_traffic_on(node_id):
+        if asset_type in _INTERFACE_TYPES and hands_traffic_on(self._graph, node_id):
             return None
         return asset_type
-
-    def _hands_traffic_on(self, node_id: str) -> bool:
-        return any(
-            data.get("edge_type") == EdgeType.ATTACHED_TO.value
-            for _u, _v, data in self._graph.out_edges(node_id, data=True)
-        )
 
     def _finding(
         self, node_id: str, asset_type: AssetType, hits: list[tuple[int, str, list[str]]]

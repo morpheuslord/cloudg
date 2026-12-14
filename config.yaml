@@ -288,6 +288,7 @@ analysis:
   identity_paths: false    # who can become whom: CLOUDG-IAM-* findings
   attack_paths: false      # ranked attack paths to crown jewels: CLOUDG-PATH-*
   port_reachability: false # ports the internet reaches per node: CLOUDG-NET-001
+  exact_reachability: false # provider rule order and deny rules: CLOUDG-NET-002
   known_accounts_file: null  # known vendor AWS accounts (fwd:cloudsec YAML)
   max_hops: 8              # longest attack path, in moves (at most 16)
   top_k: 10                # extra most-likely paths besides the best per target (at most 50)
