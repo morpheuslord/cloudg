@@ -32,8 +32,8 @@ NODESOURCE_DEB_SHA256="2c4c6683a17b6f4128898a7b521e3c8bb725a99ffaf1b5e32ac97c6fa
 NODESOURCE_RPM_URL="https://raw.githubusercontent.com/nodesource/distributions/${NODESOURCE_COMMIT}/scripts/rpm/setup_20.x"
 NODESOURCE_RPM_SHA256="23ae8de502785a06421a83736e519004e02ab85b2e61464a52a5259833a1c27d"
 # uv: the release the Docker image pins; its installer checks the binary's digest
-UV_INSTALLER_URL="https://github.com/astral-sh/uv/releases/download/0.13.13/uv-installer.sh"
-UV_INSTALLER_SHA256="6a1d7a83617dc91eaf8a991bc49a9995582d729805fb49eccc4706e9066c0f4d"
+UV_INSTALLER_URL="https://github.com/astral-sh/uv/releases/download/0.13.15/uv-installer.sh"
+UV_INSTALLER_SHA256="5a0906a450d34d1fe2a5436538ca85129d0bd906a358aad064e0a4936ea4c277"
 # Trivy: the release the Docker image pins, through Trivy's own install script
 # (taken from that release's commit), which checks the tarball's checksum
 TRIVY_VERSION="v0.77.0"
