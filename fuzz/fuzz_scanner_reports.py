@@ -8,17 +8,20 @@ malformed report is skipped, never raised; in strict mode it may only
 raise ``ReportParseError``. The finding titles and ids then go through the
 normaliser's cross-scanner matching helpers.
 
-Known gaps, found by this harness: the parsers assume each JSON value
-has the type the scanner's schema gives it, so valid JSON of the wrong
-shape raises ``AttributeError`` or ``TypeError`` in both modes instead of
-being skipped (or raising ``ReportParseError`` in strict mode). Examples:
-``[1]`` as a Checkov report, ``{"Results": "x"}`` for Trivy, a Checkov
-``check_id`` that is a list, a Prowler OCSF ``finding_info.uid`` that is
-an object. Until the parsers check shapes, the harness accepts exactly
-those two errors from the parse call (``KNOWN_GAP_ERRORS``), so the fuzz
-job keeps finding everything else: other exceptions, hangs, runaway
-memory, and findings that break the checks below. Set the tuple to ``()``
-once the parsers are fixed.
+This harness found that valid JSON of the wrong shape (``[1]`` as a
+Checkov report, ``{"Results": "x"}`` for Trivy, a Checkov ``check_id``
+that is a list, a Prowler OCSF ``finding_info.uid`` that is an object)
+raised ``AttributeError`` or ``TypeError`` from the Checkov, Trivy and
+Prowler parsers. They check shapes now, so ``KNOWN_GAP_ERRORS`` is empty
+and any such error from them fails the run.
+
+One known gap remains: the ScoutSuite parser still assumes its values
+have the schema's types (``{"services": "x"}`` raises ``AttributeError``),
+so for ScoutSuite reports alone the harness accepts those two errors
+(``KNOWN_SCOUTSUITE_GAP_ERRORS``). The fuzz job keeps finding everything
+else there: other exceptions, hangs, runaway memory, and findings that
+break the checks below. Set that tuple to ``()`` once the ScoutSuite
+parser checks shapes too.
 """
 
 from __future__ import annotations
@@ -51,7 +54,10 @@ REPORTS = (
 
 #: Errors the parsers are known to raise on a report of the wrong shape
 #: (see the module docstring)
-KNOWN_GAP_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError)
+KNOWN_GAP_ERRORS: tuple[type[Exception], ...] = ()
+
+#: The same, for ScoutSuite reports only, until its parser checks shapes
+KNOWN_SCOUTSUITE_GAP_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError)
 
 _workdir: Path | None = None
 
@@ -84,6 +90,10 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
             raise
         return
     except KNOWN_GAP_ERRORS:
+        return
+    except KNOWN_SCOUTSUITE_GAP_ERRORS:
+        if tool != "scoutsuite":
+            raise
         return
     finally:
         report.unlink(missing_ok=True)

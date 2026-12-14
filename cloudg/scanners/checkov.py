@@ -10,6 +10,7 @@ from typing import Any
 
 from cloudg.exceptions import ReportParseError, ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners._shape import is_text, object_entries
 from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
@@ -158,19 +159,56 @@ class CheckovScanner(ScannerErrorLog):
         # Checkov output can be a list (multiple frameworks) or single dict
         if isinstance(data, list):
             for framework_result in data:
-                findings.extend(self._parse_framework_result(framework_result))
+                findings.extend(self._parse_framework_result(framework_result, source=source))
         elif isinstance(data, dict):
-            findings.extend(self._parse_framework_result(data))
+            findings.extend(self._parse_framework_result(data, source=source))
 
         logger.info("Parsed %d findings from Checkov", len(findings))
         return findings
 
-    def _parse_framework_result(self, data: dict[str, Any]) -> list[Finding]:
+    def _malformed(self, detail: str, source: str | None) -> None:
+        """Skip a part of the report that does not have Checkov's shape.
+
+        The default mode logs a warning and records the problem in
+        ``failures``, the way output that is not JSON is handled; strict
+        mode raises it (:class:`~cloudg.exceptions.ReportParseError` from
+        ``parse_report``)."""
+        logger.warning("Skipping part of Checkov output %s: %s", source or "from the run", detail)
+        self._bad_output(f"malformed report: {detail}", path=source)
+
+    def _failed_checks(self, data: Any, source: str | None) -> list[dict[str, Any]]:
+        """The failed checks of one framework result block that can be read.
+
+        A block that is not an object, or whose ``results`` or
+        ``results.failed_checks`` has the wrong type, gives none; a check
+        that is not an object, or whose text fields are not strings, is
+        left out. Each one is reported through :meth:`_malformed`."""
+        if not isinstance(data, dict):
+            self._malformed("a framework result is not an object", source)
+            return []
+        results = data.get("results", {})
+        if not isinstance(results, dict):
+            self._malformed("'results' is not an object", source)
+            return []
+        entries = object_entries(results.get("failed_checks", []))
+        if entries is None:
+            self._malformed("'results.failed_checks' is not a list", source)
+            return []
+        checks: list[dict[str, Any]] = []
+        for check in entries:
+            problem = _check_problem(check)
+            if problem:
+                self._malformed(problem, source)
+                continue
+            checks.append(check)
+        return checks
+
+    def _parse_framework_result(self, data: Any, *, source: str | None = None) -> list[Finding]:
         """Parse a single framework result block."""
         findings: list[Finding] = []
 
-        check_type = data.get("check_type", "unknown")
-        failed_checks = data.get("results", {}).get("failed_checks", [])
+        failed_checks = self._failed_checks(data, source)
+        check_type = data.get("check_type", "unknown") if failed_checks else None
 
         for check in failed_checks:
             severity_str = check.get("severity", "MEDIUM")
@@ -221,3 +259,21 @@ class CheckovScanner(ScannerErrorLog):
         if not frameworks:
             frameworks.append("CIS")  # Default for IaC misconfigs
         return frameworks
+
+
+#: Fields of a failed check that become text on the finding. A missing one
+#: falls back to "" (and ``guideline`` to a default text when empty).
+_CHECK_TEXT_FIELDS = ("check_id", "check_name", "resource")
+
+
+def _check_problem(check: Any) -> str | None:
+    """Why a failed check cannot become a finding, or None when it can."""
+    if not isinstance(check, dict):
+        return "a failed check is not an object"
+    for field in _CHECK_TEXT_FIELDS:
+        if not is_text(check.get(field, "")):
+            return f"'{field}' of a failed check is not a string"
+    guideline = check.get("guideline", "")
+    if guideline and not is_text(guideline):
+        return "'guideline' of a failed check is not a string"
+    return None
