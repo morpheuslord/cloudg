@@ -55,11 +55,14 @@ from cloudg.identity.engine import (
     sort_findings,
     sorted_json,
 )
+from cloudg._cli_paths_input import LoadedInventory, load_inventory
 from cloudg.schema.models import AssetType, CloudAsset, Finding, NetworkEdge
 from cloudg.schema.versioning import OUTPUT_SCHEMA
 
 logger = logging.getLogger(__name__)
 
+# LoadedInventory and load_inventory come from the private reader module
+# (cloudg._cli_paths_input) and are re-exported here.
 __all__ = [
     "ATTACK_PATHS_FILE",
     "EXIT_ANALYSIS_FAILED",
@@ -98,109 +101,8 @@ EXIT_ANALYSIS_FAILED = 3
 _PATH_RULE_PREFIX = "CLOUDG-PATH-"
 _CONSOLE_TOP = 15
 
-# Files tried, in order, for the assets and edges of an output directory:
-# the same order cloudg.graph.diff.load_snapshot reads the graph in
-_MODEL_FILES = ("findings.json", "inventory-map.json")
-_COLLECT_FILES = ("inventory-aws.json", "inventory-azure.json", "inventory-gcp.json")
-
 # Config switches and the run / map flags that override them
 _FLAG_FIELDS = ("identity_paths", "attack_paths", "port_reachability", "exact_reachability")
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Input
-# ─────────────────────────────────────────────────────────────────────
-
-
-@dataclass
-class LoadedInventory:
-    """Assets, edges and the inventory graph read from one input."""
-
-    assets: list[CloudAsset]
-    edges: list[NetworkEdge]
-    graph: nx.DiGraph
-    source: str
-
-
-def _read_json(path: Path) -> Any:
-    with open(path, encoding="utf-8") as fh:
-        return OUTPUT_SCHEMA.read(json.load(fh), path)
-
-
-def _models(raw: Iterable[Any], model: type, drop: tuple[str, ...] = ()) -> list[Any]:
-    """``raw`` validated as ``model``; unreadable entries are skipped and counted."""
-    from pydantic import ValidationError
-
-    out: list[Any] = []
-    skipped = 0
-    for item in raw:
-        if isinstance(item, dict):
-            item = {k: v for k, v in item.items() if k not in drop}
-        try:
-            out.append(model.model_validate(item))
-        except ValidationError:
-            skipped += 1
-    if skipped:
-        logger.warning("Skipped %d %s entries this cloudg cannot read", skipped, model.__name__)
-    return out
-
-
-def _models_of(data: Any) -> tuple[list[CloudAsset], list[NetworkEdge]] | None:
-    """Assets and edges of a findings.json, inventory map or collect file."""
-    if not isinstance(data, dict) or not data.get("assets"):
-        return None
-    assets = _models(data.get("assets") or [], CloudAsset, ("display_id",))
-    edges = _models(data.get("edges") or [], NetworkEdge)
-    return assets, edges
-
-
-def _models_in_dir(path: Path) -> tuple[list[CloudAsset], list[NetworkEdge], list[Path]] | None:
-    for name in _MODEL_FILES:
-        candidate = path / name
-        if candidate.is_file():
-            found = _models_of(_read_json(candidate))
-            if found is not None:
-                return found[0], found[1], [candidate]
-    assets: list[CloudAsset] = []
-    edges: list[NetworkEdge] = []
-    files = [path / n for n in _COLLECT_FILES if (path / n).is_file()]
-    for file in files:
-        found = _models_of(_read_json(file))
-        if found is not None:
-            assets += found[0]
-            edges += found[1]
-    return (assets, edges, files) if assets else None
-
-
-def load_inventory(source: str | Path) -> LoadedInventory:
-    """Assets, edges and graph of an output directory or inventory file.
-
-    A directory gives its models from ``findings.json`` when that holds
-    assets, else ``inventory-map.json``, else the ``inventory-<provider>.json``
-    files of `cloudg collect` merged. The graph is read with
-    :func:`cloudg.graph.diff.load_snapshot` from the same file, so node ids
-    are the asset ids the identity layer uses.
-
-    Raises:
-        ValueError: the input holds no assets.
-        OSError: a file cannot be read.
-    """
-    from cloudg.graph.diff import load_snapshot
-
-    path = Path(source)
-    if path.is_dir():
-        found = _models_in_dir(path)
-    else:
-        models = _models_of(_read_json(path))
-        found = (models[0], models[1], [path]) if models else None
-    if found is None:
-        raise ValueError(f"{path}: no assets found (expected a cloudg run or map output)")
-    assets, edges, files = found
-    if len(files) == 1:
-        graph = load_snapshot(files[0]).graph
-    else:
-        graph = load_snapshot(path).graph
-    return LoadedInventory(assets, edges, graph, " + ".join(str(f) for f in files))
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -282,22 +184,29 @@ class AnalysisOutputs:
             body = {"providers": self.identity.providers, **self.identity.to_json()}
             docs[IDENTITY_GRAPH_FILE] = OUTPUT_SCHEMA.stamp(sorted_json(body))
         if self.attack is not None or self.ports is not None:
-            body = {"parameters": self.plan.parameters()}
-            if self.attack is not None:
-                body.update(self.attack.to_json())
-            if self.ports is not None:
-                body["port_reachability"] = self.ports.to_json()
-            docs[ATTACK_PATHS_FILE] = OUTPUT_SCHEMA.stamp(sorted_json(body))
+            docs[ATTACK_PATHS_FILE] = OUTPUT_SCHEMA.stamp(sorted_json(self._attack_body()))
         if self.exact is not None:
             docs[REACHABILITY_EXACT_FILE] = OUTPUT_SCHEMA.stamp(self.exact.to_json())
+        docs[PATHS_FINDINGS_FILE] = OUTPUT_SCHEMA.stamp(self._findings_body())
+        return docs
+
+    def _attack_body(self) -> dict[str, Any]:
+        """attack-paths.json before stamping: settings, paths and the port walk."""
+        body: dict[str, Any] = {"parameters": self.plan.parameters()}
+        if self.attack is not None:
+            body.update(self.attack.to_json())
+        if self.ports is not None:
+            body["port_reachability"] = self.ports.to_json()
+        return body
+
+    def _findings_body(self) -> dict[str, Any]:
+        """paths-findings.json before stamping: counts per severity and the findings."""
         findings = self.findings
         counts = Counter(f.severity.value for f in findings)
-        body = {
+        return {
             "counts": {s.value: counts.get(s.value, 0) for s in reversed(SEVERITY_ORDER)},
             "findings": [f.model_dump(mode="json") for f in findings],
         }
-        docs[PATHS_FINDINGS_FILE] = OUTPUT_SCHEMA.stamp(body)
-        return docs
 
 
 def analyse(

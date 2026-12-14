@@ -79,8 +79,8 @@ __all__ = [
 #: Providers the identity layer understands, in the order they are run
 SUPPORTED_PROVIDERS: tuple[str, ...] = ("aws", "azure", "gcp")
 
-# The defaults of cloudg.graph.attack_paths.rank_attack_paths (a test keeps
-# them in step); config.py repeats them so loading the config stays light.
+# The defaults of cloudg.graph.attack_paths.PathSearchOptions, the search
+# settings of rank_attack_paths (a test keeps them in step); config.py repeats them so loading the config stays light.
 DEFAULT_TOP_K = 10
 DEFAULT_MAX_HOPS = 8
 DEFAULT_TIME_BUDGET_S = 30.0
@@ -468,15 +468,13 @@ def run_attack_paths(
         ids=_resolve_ids(graph, opts.crown_jewels),
     )
     sources = _sources(ap, graph, opts)
-    report = ap.rank_attack_paths(
-        graph,
-        sources,
-        targets,
+    search = ap.PathSearchOptions(
         k=opts.k,
         max_hops=opts.max_hops,
         time_budget_s=opts.time_budget_s,
         likelihoods=opts.likelihoods,
     )
+    report = ap.rank_attack_paths(graph, sources, targets, options=search)
     return AttackPathResult(
         report=report,
         choke_points=ap.choke_points(graph, report.paths, limit=opts.choke_limit),
