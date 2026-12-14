@@ -1,0 +1,288 @@
+{
+  "all": {
+    "content": {
+      "findings.csv": {
+        "bom": true,
+        "header": [
+          "id",
+          "severity",
+          "risk_score",
+          "status",
+          "title",
+          "provider",
+          "account_id",
+          "region",
+          "resource_id",
+          "resource_arn",
+          "resource_type",
+          "scanners",
+          "check_id",
+          "compliance_frameworks",
+          "remediation",
+          "detected_at"
+        ],
+        "rows": [
+          {
+            "account_id": "111111111111",
+            "check_id": "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22",
+            "compliance_frameworks": "CIS-AWS",
+            "detected_at": "<timestamp>",
+            "id": "f-1",
+            "provider": "AWS",
+            "region": "us-east-1",
+            "remediation": "See the scanner's guidance.",
+            "resource_arn": "arn:aws:ec2:us-east-1:111111111111:security-group/sg-0admin",
+            "resource_id": "sg-admin",
+            "resource_type": "SECURITY_GROUP",
+            "risk_score": "9.5",
+            "scanners": "prowler",
+            "severity": "CRITICAL",
+            "status": "open",
+            "title": "Security group allows SSH (22) from 0.0.0.0/0"
+          },
+          {
+            "account_id": "111111111111",
+            "check_id": "s3-bucket-AllUsers-read",
+            "compliance_frameworks": "CIS-AWS",
+            "detected_at": "<timestamp>",
+            "id": "f-2",
+            "provider": "AWS",
+            "region": "us-east-1",
+            "remediation": "See the scanner's guidance.",
+            "resource_arn": "arn:aws:s3:::prod-logs",
+            "resource_id": "prod-logs",
+            "resource_type": "S3_BUCKET",
+            "risk_score": "7.5",
+            "scanners": "scoutsuite",
+            "severity": "HIGH",
+            "status": "open",
+            "title": "S3 bucket allows public read"
+          },
+          {
+            "account_id": "111111111111",
+            "check_id": "CKV2_AWS_61",
+            "compliance_frameworks": "CIS-AWS",
+            "detected_at": "<timestamp>",
+            "id": "f-3",
+            "provider": "AWS",
+            "region": "us-east-1",
+            "remediation": "See the scanner's guidance.",
+            "resource_arn": "arn:aws:s3:::prod-logs",
+            "resource_id": "prod-logs",
+            "resource_type": "S3_BUCKET",
+            "risk_score": "2.5",
+            "scanners": "checkov",
+            "severity": "LOW",
+            "status": "open",
+            "title": "S3 bucket has no lifecycle policy"
+          },
+          {
+            "account_id": "111111111111",
+            "check_id": "CKV_AWS_18",
+            "compliance_frameworks": "CIS-AWS",
+            "detected_at": "<timestamp>",
+            "id": "f-4",
+            "provider": "AWS",
+            "region": "us-east-1",
+            "remediation": "See the scanner's guidance.",
+            "resource_arn": "arn:aws:s3:::prod-logs",
+            "resource_id": "prod-logs",
+            "resource_type": "S3_BUCKET",
+            "risk_score": "7.5",
+            "scanners": "checkov",
+            "severity": "HIGH",
+            "status": "suppressed",
+            "title": "S3 bucket access logging is disabled"
+          }
+        ]
+      },
+      "findings.json": {
+        "content": {
+          "assets": [
+            {
+              "account_id": "111111111111",
+              "arn": "arn:aws:ec2:us-east-1:111111111111:security-group/sg-0admin",
+              "asset_type": "SECURITY_GROUP",
+              "collected_at": "<timestamp>",
+              "display_id": "arn:aws:ec2:us-east-1:111111111111:security-group/sg-0admin",
+              "id": "sg-admin",
+              "is_internet_exposed": false,
+              "metadata": {},
+              "name": "admin-sg",
+              "provider": "AWS",
+              "region": "us-east-1",
+              "tags": {}
+            },
+            {
+              "account_id": "111111111111",
+              "arn": "arn:aws:s3:::prod-logs",
+              "asset_type": "S3_BUCKET",
+              "collected_at": "<timestamp>",
+              "display_id": "arn:aws:s3:::prod-logs",
+              "id": "prod-logs",
+              "is_internet_exposed": false,
+              "metadata": {},
+              "name": "prod-logs",
+              "provider": "AWS",
+              "region": "us-east-1",
+              "tags": {}
+            }
+          ],
+          "compliance": [],
+          "edges": [],
+          "findings": [
+            {
+              "compliance_frameworks": [
+                "CIS-AWS"
+              ],
+              "cvss_score": null,
+              "description": "Security group allows SSH (22) from 0.0.0.0/0.",
+              "detected_at": "<timestamp>",
+              "evidence": null,
+              "id": "f-1",
+              "is_suppressed": false,
+              "remediation": "See the scanner's guidance.",
+              "resource_arn": "arn:aws:ec2:us-east-1:111111111111:security-group/sg-0admin",
+              "resource_id": "sg-admin",
+              "risk_score": 9.5,
+              "severity": "CRITICAL",
+              "source_finding_id": "prowler-aws-ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22-111111111111-us-east-1-sg0admin",
+              "source_tool": "prowler",
+              "title": "Security group allows SSH (22) from 0.0.0.0/0"
+            },
+            {
+              "compliance_frameworks": [
+                "CIS-AWS"
+              ],
+              "cvss_score": null,
+              "description": "S3 bucket allows public read.",
+              "detected_at": "<timestamp>",
+              "evidence": null,
+              "id": "f-2",
+              "is_suppressed": false,
+              "remediation": "See the scanner's guidance.",
+              "resource_arn": "arn:aws:s3:::prod-logs",
+              "resource_id": "prod-logs",
+              "risk_score": 7.5,
+              "severity": "HIGH",
+              "source_finding_id": "s3-bucket-AllUsers-read",
+              "source_tool": "scoutsuite",
+              "title": "S3 bucket allows public read"
+            },
+            {
+              "compliance_frameworks": [
+                "CIS-AWS"
+              ],
+              "cvss_score": null,
+              "description": "S3 bucket has no lifecycle policy.",
+              "detected_at": "<timestamp>",
+              "evidence": null,
+              "id": "f-3",
+              "is_suppressed": false,
+              "remediation": "See the scanner's guidance.",
+              "resource_arn": "arn:aws:s3:::prod-logs",
+              "resource_id": "prod-logs",
+              "risk_score": 2.5,
+              "severity": "LOW",
+              "source_finding_id": "CKV2_AWS_61",
+              "source_tool": "checkov",
+              "title": "S3 bucket has no lifecycle policy"
+            },
+            {
+              "compliance_frameworks": [
+                "CIS-AWS"
+              ],
+              "cvss_score": null,
+              "description": "S3 bucket access logging is disabled.",
+              "detected_at": "<timestamp>",
+              "evidence": null,
+              "id": "f-4",
+              "is_suppressed": true,
+              "remediation": "See the scanner's guidance.",
+              "resource_arn": "arn:aws:s3:::prod-logs",
+              "resource_id": "prod-logs",
+              "risk_score": 7.5,
+              "severity": "HIGH",
+              "source_finding_id": "CKV_AWS_18",
+              "source_tool": "checkov",
+              "title": "S3 bucket access logging is disabled"
+            }
+          ],
+          "graph": {
+            "links": [],
+            "nodes": []
+          },
+          "metadata": {
+            "account_id": "111111111111",
+            "completed_at": "<timestamp>",
+            "provider": "AWS",
+            "region": "us-east-1",
+            "scan_id": "ci-fixture",
+            "started_at": "<timestamp>"
+          },
+          "schema_version": "1.0",
+          "summary": {
+            "compliance_frameworks": [],
+            "severity_breakdown": {
+              "CRITICAL": 1,
+              "HIGH": 2,
+              "LOW": 1
+            },
+            "total_assets": 2,
+            "total_edges": 0,
+            "total_findings": 4
+          }
+        },
+        "key_order": [
+          "schema_version",
+          "metadata",
+          "summary",
+          "assets",
+          "findings",
+          "compliance",
+          "edges",
+          "graph"
+        ]
+      },
+      "report.html": {
+        "present": true,
+        "starts_with": "<!doctype"
+      },
+      "topology.svg": {
+        "present": true,
+        "starts_with": "<?xml ver"
+      }
+    },
+    "exit_code": 0,
+    "files": [
+      "findings.csv",
+      "findings.json",
+      "report.html",
+      "topology.svg"
+    ]
+  },
+  "csv": {
+    "exit_code": 0,
+    "files": [
+      "findings.csv"
+    ]
+  },
+  "html": {
+    "exit_code": 0,
+    "files": [
+      "report.html"
+    ]
+  },
+  "json": {
+    "exit_code": 0,
+    "files": [
+      "findings.json"
+    ]
+  },
+  "svg": {
+    "exit_code": 0,
+    "files": [
+      "topology.svg"
+    ]
+  }
+}

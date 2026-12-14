@@ -1,0 +1,2387 @@
+{
+  "api_invokes": {
+    "blast_radius": {
+      "0.0.0.0/0": {
+        "depth": 2,
+        "reachable_nodes": [
+          "api",
+          "fn"
+        ],
+        "risk_score": 1.0
+      },
+      "api": {
+        "depth": 1,
+        "reachable_nodes": [
+          "fn"
+        ],
+        "risk_score": 0.5
+      },
+      "fn": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The API_GATEWAY resource 'api' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node api",
+        "id": "21bcf344-74b6-5553-b9af-42416b2a02fb",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:api",
+        "resource_id": "api",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: api"
+      }
+    ],
+    "flow_edges": [
+      [
+        "0.0.0.0/0",
+        "api",
+        {
+          "edge_type": "INTERNET_EXPOSED",
+          "reversed": false
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "0.0.0.0/0",
+          "api",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "INTERNET_EXPOSED",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "api",
+          "fn",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "INVOKES",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "0.0.0.0/0": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "0.0.0.0/0",
+          "provider": "EXTERNAL"
+        },
+        "api": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:api",
+          "asset_type": "API_GATEWAY",
+          "is_internet_exposed": true,
+          "name": "api",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "fn": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:fn",
+          "asset_type": "LAMBDA_FUNCTION",
+          "is_internet_exposed": false,
+          "name": "fn",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "0.0.0.0/0"
+    ],
+    "internet_exposed": [
+      "api"
+    ],
+    "lateral_movement_paths": []
+  },
+  "azure_source_*": {
+    "blast_radius": {
+      "*": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      },
+      "nsg": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "vm": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The VIRTUAL_MACHINE resource 'vm' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node vm",
+        "id": "27b71f0a-9335-52f0-998f-72d6769c189b",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:vm",
+        "resource_id": "vm",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: vm"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 22 (SSH) from *. This is a common attack vector.",
+        "evidence": "Edge from * to nsg, port 22, cidr *",
+        "id": "0d644f6d-50da-5a34-bf42-be3a8034d0fa",
+        "remediation": "Restrict port 22 (SSH) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:nsg",
+        "resource_id": "nsg",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows SSH (port 22) from *"
+      }
+    ],
+    "flow_edges": [
+      [
+        "*",
+        "nsg",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "nsg",
+        "vm",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "*",
+          "nsg",
+          {
+            "cidr": "*",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22",
+            "protocol": "Tcp",
+            "relationship": ""
+          }
+        ],
+        [
+          "vm",
+          "nsg",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "*": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "*",
+          "provider": "EXTERNAL"
+        },
+        "nsg": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:nsg",
+          "asset_type": "NSG",
+          "is_internet_exposed": true,
+          "name": "nsg",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "VIRTUAL_MACHINE",
+          "is_internet_exposed": true,
+          "name": "vm",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "*"
+    ],
+    "internet_exposed": [
+      "nsg",
+      "vm"
+    ],
+    "lateral_movement_paths": []
+  },
+  "azure_source_::/0": {
+    "blast_radius": {
+      "::/0": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      },
+      "nsg": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "vm": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The VIRTUAL_MACHINE resource 'vm' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node vm",
+        "id": "27b71f0a-9335-52f0-998f-72d6769c189b",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:vm",
+        "resource_id": "vm",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: vm"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 22 (SSH) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from ::/0 to nsg, port 22, cidr ::/0",
+        "id": "b15a7993-cbc5-5abb-9efd-7238a55fc443",
+        "remediation": "Restrict port 22 (SSH) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:nsg",
+        "resource_id": "nsg",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows SSH (port 22) from 0.0.0.0/0"
+      }
+    ],
+    "flow_edges": [
+      [
+        "::/0",
+        "nsg",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "nsg",
+        "vm",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "::/0",
+          "nsg",
+          {
+            "cidr": "::/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22",
+            "protocol": "Tcp",
+            "relationship": ""
+          }
+        ],
+        [
+          "vm",
+          "nsg",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "::/0": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "::/0",
+          "provider": "EXTERNAL"
+        },
+        "nsg": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:nsg",
+          "asset_type": "NSG",
+          "is_internet_exposed": true,
+          "name": "nsg",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "VIRTUAL_MACHINE",
+          "is_internet_exposed": true,
+          "name": "vm",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "::/0"
+    ],
+    "internet_exposed": [
+      "nsg",
+      "vm"
+    ],
+    "lateral_movement_paths": []
+  },
+  "azure_source_Any": {
+    "blast_radius": {
+      "Any": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      },
+      "nsg": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "vm": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The VIRTUAL_MACHINE resource 'vm' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node vm",
+        "id": "27b71f0a-9335-52f0-998f-72d6769c189b",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:vm",
+        "resource_id": "vm",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: vm"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 22 (SSH) from Any. This is a common attack vector.",
+        "evidence": "Edge from Any to nsg, port 22, cidr Any",
+        "id": "06457d1a-7751-5100-b191-0ab783b261ad",
+        "remediation": "Restrict port 22 (SSH) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:nsg",
+        "resource_id": "nsg",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows SSH (port 22) from Any"
+      }
+    ],
+    "flow_edges": [
+      [
+        "Any",
+        "nsg",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "nsg",
+        "vm",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "Any",
+          "nsg",
+          {
+            "cidr": "Any",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22",
+            "protocol": "Tcp",
+            "relationship": ""
+          }
+        ],
+        [
+          "vm",
+          "nsg",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "Any": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "Any",
+          "provider": "EXTERNAL"
+        },
+        "nsg": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:nsg",
+          "asset_type": "NSG",
+          "is_internet_exposed": true,
+          "name": "nsg",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "VIRTUAL_MACHINE",
+          "is_internet_exposed": true,
+          "name": "vm",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "Any"
+    ],
+    "internet_exposed": [
+      "nsg",
+      "vm"
+    ],
+    "lateral_movement_paths": []
+  },
+  "azure_source_Internet": {
+    "blast_radius": {
+      "Internet": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      },
+      "nsg": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "vm": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The VIRTUAL_MACHINE resource 'vm' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node vm",
+        "id": "27b71f0a-9335-52f0-998f-72d6769c189b",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:vm",
+        "resource_id": "vm",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: vm"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 22 (SSH) from Internet. This is a common attack vector.",
+        "evidence": "Edge from Internet to nsg, port 22, cidr Internet",
+        "id": "41196a12-b6c1-5487-9de2-8384bf978dd2",
+        "remediation": "Restrict port 22 (SSH) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:nsg",
+        "resource_id": "nsg",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows SSH (port 22) from Internet"
+      }
+    ],
+    "flow_edges": [
+      [
+        "Internet",
+        "nsg",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "nsg",
+        "vm",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "Internet",
+          "nsg",
+          {
+            "cidr": "Internet",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22",
+            "protocol": "Tcp",
+            "relationship": ""
+          }
+        ],
+        [
+          "vm",
+          "nsg",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "Internet": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "Internet",
+          "provider": "EXTERNAL"
+        },
+        "nsg": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:nsg",
+          "asset_type": "NSG",
+          "is_internet_exposed": true,
+          "name": "nsg",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "VIRTUAL_MACHINE",
+          "is_internet_exposed": true,
+          "name": "vm",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "Internet"
+    ],
+    "internet_exposed": [
+      "nsg",
+      "vm"
+    ],
+    "lateral_movement_paths": []
+  },
+  "azure_source_VirtualNetwork": {
+    "blast_radius": {
+      "VirtualNetwork": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      },
+      "nsg": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "vm": {
+        "depth": 1,
+        "reachable_nodes": [
+          "nsg"
+        ],
+        "risk_score": 0.5
+      }
+    },
+    "findings": [],
+    "flow_edges": [
+      [
+        "VirtualNetwork",
+        "nsg",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "nsg",
+        "vm",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "VirtualNetwork",
+          "nsg",
+          {
+            "cidr": "VirtualNetwork",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22",
+            "protocol": "Tcp",
+            "relationship": ""
+          }
+        ],
+        [
+          "vm",
+          "nsg",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "VirtualNetwork": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "VirtualNetwork",
+          "provider": "EXTERNAL"
+        },
+        "nsg": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:nsg",
+          "asset_type": "NSG",
+          "is_internet_exposed": false,
+          "name": "nsg",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "VIRTUAL_MACHINE",
+          "is_internet_exposed": false,
+          "name": "vm",
+          "provider": "AZURE",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [],
+    "internet_exposed": [],
+    "lateral_movement_paths": []
+  },
+  "estate": {
+    "attack_paths": {
+      "0.0.0.0/0->artifacts-bucket": [
+        [
+          "0.0.0.0/0",
+          "alb-web",
+          "tg-web",
+          "web-1",
+          "app-role",
+          "deploy-role",
+          "artifacts-bucket"
+        ]
+      ],
+      "0.0.0.0/0->orders-db": [
+        [
+          "0.0.0.0/0",
+          "alb-web",
+          "tg-web",
+          "web-1",
+          "app-role",
+          "orders-db"
+        ]
+      ],
+      "bastion->orders-db": [],
+      "missing->orders-db": [],
+      "web-1->artifacts-bucket": [
+        [
+          "web-1",
+          "app-role",
+          "deploy-role",
+          "artifacts-bucket"
+        ]
+      ]
+    },
+    "blast_radius": {
+      "0.0.0.0/0": {
+        "depth": 6,
+        "reachable_nodes": [
+          "alb-web",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-admin",
+          "sg-app",
+          "sg-db",
+          "sg-web",
+          "tg-web",
+          "web-1"
+        ],
+        "risk_score": 8.5
+      },
+      "acct-prod": {
+        "depth": 6,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-app",
+          "sg-db",
+          "subnet-private",
+          "vpc-prod",
+          "web-1"
+        ],
+        "risk_score": 8.0
+      },
+      "admin-policy": {
+        "depth": 4,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-db"
+        ],
+        "risk_score": 6.0
+      },
+      "alb-web": {
+        "depth": 5,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-app",
+          "sg-db",
+          "sg-web",
+          "tg-web",
+          "web-1"
+        ],
+        "risk_score": 8.0
+      },
+      "api-handler": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "app-role": {
+        "depth": 3,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-db"
+        ],
+        "risk_score": 5.5
+      },
+      "artifacts-bucket": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "bastion": {
+        "depth": 1,
+        "reachable_nodes": [
+          "sg-admin"
+        ],
+        "risk_score": 0.5
+      },
+      "data-bucket": {
+        "depth": 1,
+        "reachable_nodes": [
+          "api-handler"
+        ],
+        "risk_score": 0.5
+      },
+      "deploy-role": {
+        "depth": 1,
+        "reachable_nodes": [
+          "artifacts-bucket"
+        ],
+        "risk_score": 0.5
+      },
+      "orders-db": {
+        "depth": 2,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "sg-db"
+        ],
+        "risk_score": 1.0
+      },
+      "sg-admin": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "sg-app": {
+        "depth": 2,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "sg-db"
+        ],
+        "risk_score": 1.0
+      },
+      "sg-db": {
+        "depth": 1,
+        "reachable_nodes": [
+          "0.0.0.0/0"
+        ],
+        "risk_score": 0.5
+      },
+      "sg-web": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "subnet-private": {
+        "depth": 4,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-app",
+          "sg-db",
+          "web-1"
+        ],
+        "risk_score": 7.0
+      },
+      "tg-web": {
+        "depth": 4,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-app",
+          "sg-db",
+          "web-1"
+        ],
+        "risk_score": 7.0
+      },
+      "vpc-prod": {
+        "depth": 5,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-app",
+          "sg-db",
+          "subnet-private",
+          "web-1"
+        ],
+        "risk_score": 7.5
+      },
+      "web-1": {
+        "depth": 3,
+        "reachable_nodes": [
+          "0.0.0.0/0",
+          "api-handler",
+          "app-role",
+          "artifacts-bucket",
+          "data-bucket",
+          "deploy-role",
+          "orders-db",
+          "sg-app",
+          "sg-db"
+        ],
+        "risk_score": 6.5
+      }
+    },
+    "centrality_keys": [
+      "0.0.0.0/0",
+      "acct-prod",
+      "admin-policy",
+      "alb-web",
+      "api-handler",
+      "app-role",
+      "artifacts-bucket",
+      "bastion",
+      "data-bucket",
+      "deploy-role",
+      "orders-db",
+      "sg-admin",
+      "sg-app",
+      "sg-db",
+      "sg-web",
+      "subnet-private",
+      "tg-web",
+      "vpc-prod",
+      "web-1"
+    ],
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The EC2 resource 'bastion' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node bastion",
+        "id": "cc52f4e1-1cc4-5253-92de-1d90da8e397c",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:bastion",
+        "resource_id": "bastion",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: bastion"
+      },
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The EC2 resource 'web-1' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node web-1",
+        "id": "848d5f6b-7285-55de-bbc9-e8ddd1550ce3",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:web-1",
+        "resource_id": "web-1",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: web-1"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 22 (SSH) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-admin, port 22, cidr 0.0.0.0/0",
+        "id": "360ef5a1-3566-5891-aecf-728df9844b42",
+        "remediation": "Restrict port 22 (SSH) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-admin",
+        "resource_id": "sg-admin",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows SSH (port 22) from 0.0.0.0/0"
+      }
+    ],
+    "flow_edges": [
+      [
+        "0.0.0.0/0",
+        "alb-web",
+        {
+          "edge_type": "INTERNET_EXPOSED",
+          "reversed": false
+        }
+      ],
+      [
+        "0.0.0.0/0",
+        "sg-admin",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "0.0.0.0/0",
+        "sg-web",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "alb-web",
+        "tg-web",
+        {
+          "edge_type": "LOAD_BALANCER_TARGET",
+          "reversed": false
+        }
+      ],
+      [
+        "sg-admin",
+        "bastion",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ],
+      [
+        "sg-app",
+        "sg-db",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "sg-app",
+        "web-1",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ],
+      [
+        "sg-db",
+        "orders-db",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ],
+      [
+        "sg-web",
+        "alb-web",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ],
+      [
+        "subnet-private",
+        "orders-db",
+        {
+          "edge_type": "CONTAINS",
+          "reversed": false
+        }
+      ],
+      [
+        "subnet-private",
+        "web-1",
+        {
+          "edge_type": "CONTAINS",
+          "reversed": false
+        }
+      ],
+      [
+        "tg-web",
+        "web-1",
+        {
+          "edge_type": "LOAD_BALANCER_TARGET",
+          "reversed": false
+        }
+      ],
+      [
+        "vpc-prod",
+        "subnet-private",
+        {
+          "edge_type": "CONTAINS",
+          "reversed": false
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "0.0.0.0/0",
+          "alb-web",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "INTERNET_EXPOSED",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "0.0.0.0/0",
+          "sg-admin",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "0.0.0.0/0",
+          "sg-web",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "443",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "acct-prod",
+          "vpc-prod",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "CONTAINS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "admin-policy",
+          "app-role",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "IAM_POLICY_ATTACHMENT",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "alb-web",
+          "sg-web",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "alb-web",
+          "tg-web",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "LOAD_BALANCER_TARGET",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "app-role",
+          "data-bucket",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "GRANTS_ACCESS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "app-role",
+          "deploy-role",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "IAM_TRUST",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "app-role",
+          "orders-db",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "GRANTS_ACCESS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "bastion",
+          "sg-admin",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "data-bucket",
+          "api-handler",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "INVOKES",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "deploy-role",
+          "artifacts-bucket",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "GRANTS_ACCESS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "orders-db",
+          "sg-db",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "sg-app",
+          "sg-db",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "5432",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "sg-db",
+          "0.0.0.0/0",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "egress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "subnet-private",
+          "orders-db",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "CONTAINS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "subnet-private",
+          "web-1",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "CONTAINS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "tg-web",
+          "web-1",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "LOAD_BALANCER_TARGET",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "vpc-prod",
+          "subnet-private",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "CONTAINS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "web-1",
+          "app-role",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ASSUMES_ROLE",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "web-1",
+          "sg-app",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "0.0.0.0/0": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "0.0.0.0/0",
+          "provider": "EXTERNAL"
+        },
+        "acct-prod": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:acct-prod",
+          "asset_type": "CLOUD_ACCOUNT",
+          "is_internet_exposed": false,
+          "name": "acct-prod",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "admin-policy": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:admin-policy",
+          "asset_type": "IAM_POLICY",
+          "is_internet_exposed": false,
+          "name": "admin-policy",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "alb-web": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:alb-web",
+          "asset_type": "LOAD_BALANCER",
+          "is_internet_exposed": true,
+          "name": "alb-web",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "api-handler": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:api-handler",
+          "asset_type": "LAMBDA_FUNCTION",
+          "is_internet_exposed": false,
+          "name": "api-handler",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "app-role": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:app-role",
+          "asset_type": "IAM_ROLE",
+          "is_internet_exposed": false,
+          "name": "app-role",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "artifacts-bucket": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:artifacts-bucket",
+          "asset_type": "S3_BUCKET",
+          "is_internet_exposed": false,
+          "name": "artifacts-bucket",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "bastion": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:bastion",
+          "asset_type": "EC2",
+          "is_internet_exposed": true,
+          "name": "bastion",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "data-bucket": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:data-bucket",
+          "asset_type": "S3_BUCKET",
+          "is_internet_exposed": false,
+          "name": "data-bucket",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "deploy-role": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:deploy-role",
+          "asset_type": "IAM_ROLE",
+          "is_internet_exposed": false,
+          "name": "deploy-role",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "orders-db": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:orders-db",
+          "asset_type": "RDS_INSTANCE",
+          "is_internet_exposed": false,
+          "name": "orders-db",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "sg-admin": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:sg-admin",
+          "asset_type": "SECURITY_GROUP",
+          "is_internet_exposed": true,
+          "name": "sg-admin",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "sg-app": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:sg-app",
+          "asset_type": "SECURITY_GROUP",
+          "is_internet_exposed": false,
+          "name": "sg-app",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "sg-db": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:sg-db",
+          "asset_type": "SECURITY_GROUP",
+          "is_internet_exposed": false,
+          "name": "sg-db",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "sg-web": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:sg-web",
+          "asset_type": "SECURITY_GROUP",
+          "is_internet_exposed": true,
+          "name": "sg-web",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "subnet-private": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:subnet-private",
+          "asset_type": "SUBNET",
+          "is_internet_exposed": false,
+          "name": "subnet-private",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "tg-web": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:tg-web",
+          "asset_type": "TARGET_GROUP",
+          "is_internet_exposed": true,
+          "name": "tg-web",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vpc-prod": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vpc-prod",
+          "asset_type": "VPC",
+          "is_internet_exposed": false,
+          "name": "vpc-prod",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "web-1": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:web-1",
+          "asset_type": "EC2",
+          "is_internet_exposed": true,
+          "name": "web-1",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "0.0.0.0/0"
+    ],
+    "internet_exposed": [
+      "alb-web",
+      "bastion",
+      "sg-admin",
+      "sg-web",
+      "tg-web",
+      "web-1"
+    ],
+    "lateral_movement_paths": [
+      [
+        "0.0.0.0/0",
+        "alb-web",
+        "tg-web",
+        "web-1",
+        "app-role",
+        "deploy-role"
+      ],
+      [
+        "alb-web",
+        "tg-web",
+        "web-1",
+        "app-role",
+        "deploy-role"
+      ],
+      [
+        "tg-web",
+        "web-1",
+        "app-role",
+        "deploy-role"
+      ],
+      [
+        "web-1",
+        "app-role",
+        "deploy-role"
+      ]
+    ]
+  },
+  "nacl": {
+    "blast_radius": {
+      "0.0.0.0/0": {
+        "depth": 1,
+        "reachable_nodes": [
+          "acl"
+        ],
+        "risk_score": 0.5
+      },
+      "acl": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      },
+      "subnet": {
+        "depth": 1,
+        "reachable_nodes": [
+          "acl",
+          "vm"
+        ],
+        "risk_score": 1.0
+      },
+      "vm": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The SUBNET resource 'subnet' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node subnet",
+        "id": "cc069111-0eb0-542e-8364-81a834f763fb",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:subnet",
+        "resource_id": "subnet",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: subnet"
+      },
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The EC2 resource 'vm' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node vm",
+        "id": "27b71f0a-9335-52f0-998f-72d6769c189b",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:vm",
+        "resource_id": "vm",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: vm"
+      }
+    ],
+    "flow_edges": [
+      [
+        "0.0.0.0/0",
+        "acl",
+        {
+          "edge_type": "NACL_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "acl",
+        "subnet",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ],
+      [
+        "subnet",
+        "vm",
+        {
+          "edge_type": "CONTAINS",
+          "reversed": false
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "0.0.0.0/0",
+          "acl",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "NACL_RULE",
+            "port_range": "443",
+            "protocol": "TCP",
+            "relationship": ""
+          }
+        ],
+        [
+          "subnet",
+          "acl",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "subnet",
+          "vm",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "CONTAINS",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "0.0.0.0/0": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "0.0.0.0/0",
+          "provider": "EXTERNAL"
+        },
+        "acl": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:acl",
+          "asset_type": "NACL",
+          "is_internet_exposed": true,
+          "name": "acl",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "subnet": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:subnet",
+          "asset_type": "SUBNET",
+          "is_internet_exposed": true,
+          "name": "subnet",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "EC2",
+          "is_internet_exposed": true,
+          "name": "vm",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "0.0.0.0/0"
+    ],
+    "internet_exposed": [
+      "acl",
+      "subnet",
+      "vm"
+    ],
+    "lateral_movement_paths": []
+  },
+  "open_ports": {
+    "blast_radius": {
+      "0.0.0.0/0": {
+        "depth": 1,
+        "reachable_nodes": [
+          "sg-wide"
+        ],
+        "risk_score": 0.5
+      },
+      "db": {
+        "depth": 1,
+        "reachable_nodes": [
+          "sg-wide"
+        ],
+        "risk_score": 0.5
+      },
+      "sg-wide": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53"
+        ],
+        "cvss_score": null,
+        "description": "The AURORA_CLUSTER resource 'db' is reachable from the internet (0.0.0.0/0). Database and data-store resources should never be directly internet-accessible.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node db",
+        "id": "b62f369e-7a4f-58df-8968-7d382b13b1f5",
+        "remediation": "Restrict security group / NSG / firewall rules to remove internet access. Place behind a private subnet with NAT gateway or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:db",
+        "resource_id": "db",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Internet-exposed AURORA_CLUSTER: db"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 22 (SSH) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 22, cidr 0.0.0.0/0",
+        "id": "d329fdf4-5238-5ead-a715-6ef3b85673c7",
+        "remediation": "Restrict port 22 (SSH) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows SSH (port 22) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 3389 (RDP) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 3389, cidr 0.0.0.0/0",
+        "id": "a5530c1b-5e2b-51ad-b241-6242e6c8a2db",
+        "remediation": "Restrict port 3389 (RDP) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows RDP (port 3389) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 3306 (MySQL) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 3306, cidr 0.0.0.0/0",
+        "id": "c603fb44-4511-57b7-8cf8-9328deb886c7",
+        "remediation": "Restrict port 3306 (MySQL) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows MySQL (port 3306) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 5432 (PostgreSQL) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 5432, cidr 0.0.0.0/0",
+        "id": "9307af38-736a-5064-a73b-5f0ba1cdc6c3",
+        "remediation": "Restrict port 5432 (PostgreSQL) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows PostgreSQL (port 5432) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 1433 (MSSQL) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 1433, cidr 0.0.0.0/0",
+        "id": "c5be959b-646b-5359-a57e-71dc8aabfdd2",
+        "remediation": "Restrict port 1433 (MSSQL) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows MSSQL (port 1433) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 27017 (MongoDB) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 27017, cidr 0.0.0.0/0",
+        "id": "842f8b62-9160-58b1-bb7c-74d897d035e0",
+        "remediation": "Restrict port 27017 (MongoDB) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows MongoDB (port 27017) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 6379 (Redis) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 6379, cidr 0.0.0.0/0",
+        "id": "0c6ff403-6d27-5995-8d63-605180d6e9bd",
+        "remediation": "Restrict port 6379 (Redis) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows Redis (port 6379) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 9200 (Elasticsearch) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 9200, cidr 0.0.0.0/0",
+        "id": "ceb0e7a5-4e6c-5803-bc61-a35a0647add2",
+        "remediation": "Restrict port 9200 (Elasticsearch) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows Elasticsearch (port 9200) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 5601 (Kibana) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 5601, cidr 0.0.0.0/0",
+        "id": "e55c565a-9f83-5208-90bd-83635feb53ef",
+        "remediation": "Restrict port 5601 (Kibana) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows Kibana (port 5601) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 8080 (HTTP-Alt) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 8080, cidr 0.0.0.0/0",
+        "id": "17a7b49e-3c90-5e13-b9b1-4730a19ba3de",
+        "remediation": "Restrict port 8080 (HTTP-Alt) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows HTTP-Alt (port 8080) from 0.0.0.0/0"
+      },
+      {
+        "compliance_frameworks": [
+          "CIS",
+          "NIST-800-53",
+          "PCI-DSS"
+        ],
+        "cvss_score": null,
+        "description": "A security group rule allows inbound traffic on port 8443 (HTTPS-Alt) from 0.0.0.0/0. This is a common attack vector.",
+        "evidence": "Edge from 0.0.0.0/0 to sg-wide, port 8443, cidr 0.0.0.0/0",
+        "id": "f2f0fe35-41fb-5824-8be9-eb0611750a5a",
+        "remediation": "Restrict port 8443 (HTTPS-Alt) access to specific IP ranges. Use a bastion host or VPN for administrative access.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+        "resource_id": "sg-wide",
+        "severity": "CRITICAL",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Security group allows HTTPS-Alt (port 8443) from 0.0.0.0/0"
+      }
+    ],
+    "flow_edges": [
+      [
+        "0.0.0.0/0",
+        "sg-wide",
+        {
+          "edge_type": "SECURITY_GROUP_RULE",
+          "reversed": false
+        }
+      ],
+      [
+        "sg-wide",
+        "db",
+        {
+          "edge_type": "ATTACHED_TO",
+          "reversed": true
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "0.0.0.0/0",
+          "sg-wide",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "SECURITY_GROUP_RULE",
+            "port_range": "22,3389,3306,0-65535,8000-8100",
+            "protocol": "UDP",
+            "relationship": ""
+          }
+        ],
+        [
+          "db",
+          "sg-wide",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "ATTACHED_TO",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "0.0.0.0/0": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "0.0.0.0/0",
+          "provider": "EXTERNAL"
+        },
+        "db": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:db",
+          "asset_type": "AURORA_CLUSTER",
+          "is_internet_exposed": true,
+          "name": "db",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "sg-wide": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:sg-wide",
+          "asset_type": "SECURITY_GROUP",
+          "is_internet_exposed": true,
+          "name": "sg-wide",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "0.0.0.0/0"
+    ],
+    "internet_exposed": [
+      "db",
+      "sg-wide"
+    ],
+    "lateral_movement_paths": []
+  },
+  "target_group": {
+    "blast_radius": {
+      "0.0.0.0/0": {
+        "depth": 3,
+        "reachable_nodes": [
+          "alb",
+          "tg",
+          "vm"
+        ],
+        "risk_score": 1.5
+      },
+      "alb": {
+        "depth": 2,
+        "reachable_nodes": [
+          "tg",
+          "vm"
+        ],
+        "risk_score": 1.0
+      },
+      "tg": {
+        "depth": 1,
+        "reachable_nodes": [
+          "vm"
+        ],
+        "risk_score": 0.5
+      },
+      "vm": {
+        "depth": 0,
+        "reachable_nodes": [],
+        "risk_score": 0.0
+      }
+    },
+    "findings": [
+      {
+        "compliance_frameworks": [],
+        "cvss_score": null,
+        "description": "The EC2 resource 'vm' is reachable from the internet. Verify this exposure is intentional.",
+        "evidence": "BFS reachability from 0.0.0.0/0 reaches node vm",
+        "id": "27b71f0a-9335-52f0-998f-72d6769c189b",
+        "remediation": "Review security group / NSG rules. If exposure is not required, restrict to specific CIDR ranges or VPN.",
+        "resource_arn": "arn:aws:test:us-east-1:111111111111:vm",
+        "resource_id": "vm",
+        "severity": "HIGH",
+        "source_finding_id": null,
+        "source_tool": "cloudg-reachability",
+        "title": "Unexpected internet-exposed resource: vm"
+      }
+    ],
+    "flow_edges": [
+      [
+        "0.0.0.0/0",
+        "alb",
+        {
+          "edge_type": "INTERNET_EXPOSED",
+          "reversed": false
+        }
+      ],
+      [
+        "alb",
+        "tg",
+        {
+          "edge_type": "LOAD_BALANCER_TARGET",
+          "reversed": false
+        }
+      ],
+      [
+        "tg",
+        "vm",
+        {
+          "edge_type": "LOAD_BALANCER_TARGET",
+          "reversed": false
+        }
+      ]
+    ],
+    "graph": {
+      "edges": [
+        [
+          "0.0.0.0/0",
+          "alb",
+          {
+            "cidr": "0.0.0.0/0",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "INTERNET_EXPOSED",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "alb",
+          "tg",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "LOAD_BALANCER_TARGET",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ],
+        [
+          "tg",
+          "vm",
+          {
+            "cidr": "",
+            "description": "",
+            "direction": "ingress",
+            "edge_type": "LOAD_BALANCER_TARGET",
+            "port_range": "",
+            "protocol": "",
+            "relationship": ""
+          }
+        ]
+      ],
+      "nodes": {
+        "0.0.0.0/0": {
+          "asset_type": "EXTERNAL",
+          "is_external": true,
+          "name": "0.0.0.0/0",
+          "provider": "EXTERNAL"
+        },
+        "alb": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:alb",
+          "asset_type": "LOAD_BALANCER",
+          "is_internet_exposed": true,
+          "name": "alb",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "tg": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:tg",
+          "asset_type": "TARGET_GROUP",
+          "is_internet_exposed": true,
+          "name": "tg",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        },
+        "vm": {
+          "account_id": "111111111111",
+          "arn": "arn:aws:test:us-east-1:111111111111:vm",
+          "asset_type": "EC2",
+          "is_internet_exposed": true,
+          "name": "vm",
+          "provider": "AWS",
+          "region": "us-east-1",
+          "tags": "{}"
+        }
+      }
+    },
+    "internet_entry_points": [
+      "0.0.0.0/0"
+    ],
+    "internet_exposed": [
+      "alb",
+      "tg",
+      "vm"
+    ],
+    "lateral_movement_paths": []
+  }
+}

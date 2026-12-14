@@ -1,0 +1,52 @@
+{
+  "EXPECTED_EXPOSED_TYPES": [
+    "CDN",
+    "CLOUDFRONT",
+    "INTERNET_GATEWAY",
+    "LOAD_BALANCER"
+  ],
+  "INTERNET_CIDRS": [
+    "0.0.0.0/0",
+    "::/0"
+  ],
+  "NON_RESOURCE_TYPES": [
+    "NACL",
+    "NSG",
+    "SECURITY_GROUP",
+    "TARGET_GROUP"
+  ],
+  "ROUTING_CONSTRUCT_TYPES": [
+    "TARGET_GROUP"
+  ],
+  "RULES": {
+    "RULE_OPEN_PORT": "internet-open-sensitive-port",
+    "RULE_SENSITIVE_EXPOSURE": "internet-exposed-sensitive-asset",
+    "RULE_UNEXPECTED_EXPOSURE": "internet-exposed-unexpected-asset"
+  },
+  "RULE_CONTAINER_TYPES": [
+    "NACL",
+    "NSG",
+    "SECURITY_GROUP"
+  ],
+  "SENSITIVE_ASSET_TYPES": [
+    "AURORA_CLUSTER",
+    "AZURE_SQL",
+    "CLOUD_SQL",
+    "DYNAMODB_TABLE",
+    "RDS_INSTANCE"
+  ],
+  "SENSITIVE_PORTS": {
+    "1433": "MSSQL",
+    "22": "SSH",
+    "27017": "MongoDB",
+    "3306": "MySQL",
+    "3389": "RDP",
+    "5432": "PostgreSQL",
+    "5601": "Kibana",
+    "6379": "Redis",
+    "8080": "HTTP-Alt",
+    "8443": "HTTPS-Alt",
+    "9200": "Elasticsearch"
+  },
+  "finding_id_example": "a8b6a684-37f4-5365-8c4b-a0417cb315cd"
+}

@@ -1,0 +1,294 @@
+{
+  "CloudAsset": {
+    "computed": {
+      "display_id": true
+    },
+    "fields": {
+      "account_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "arn": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "asset_type": {
+        "alias": null,
+        "required": true
+      },
+      "collected_at": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "id": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "is_internet_exposed": {
+        "alias": null,
+        "default": false,
+        "required": false
+      },
+      "metadata": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "name": {
+        "alias": null,
+        "required": true
+      },
+      "provider": {
+        "alias": null,
+        "required": true
+      },
+      "raw_data": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "region": {
+        "alias": null,
+        "default": "global",
+        "required": false
+      },
+      "tags": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      }
+    }
+  },
+  "ComplianceResult": {
+    "computed": {},
+    "fields": {
+      "control_id": {
+        "alias": null,
+        "required": true
+      },
+      "control_title": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "finding_ids": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "framework": {
+        "alias": null,
+        "required": true
+      },
+      "id": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "resource_arn": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "status": {
+        "alias": null,
+        "required": true
+      }
+    }
+  },
+  "Finding": {
+    "computed": {
+      "risk_score": true
+    },
+    "fields": {
+      "compliance_frameworks": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "cvss_score": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "description": {
+        "alias": null,
+        "required": true
+      },
+      "detected_at": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "evidence": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "id": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "is_suppressed": {
+        "alias": null,
+        "default": false,
+        "required": false
+      },
+      "remediation": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "resource_arn": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "resource_id": {
+        "alias": null,
+        "required": true
+      },
+      "severity": {
+        "alias": null,
+        "required": true
+      },
+      "source_finding_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "source_tool": {
+        "alias": null,
+        "required": true
+      },
+      "title": {
+        "alias": null,
+        "required": true
+      }
+    }
+  },
+  "NetworkEdge": {
+    "computed": {},
+    "fields": {
+      "cidr": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "description": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "direction": {
+        "alias": null,
+        "default": "ingress",
+        "required": false
+      },
+      "edge_type": {
+        "alias": null,
+        "required": true
+      },
+      "id": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "port_range": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "ports": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "properties": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "protocol": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "relationship": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "source_id": {
+        "alias": null,
+        "required": true
+      },
+      "target_id": {
+        "alias": null,
+        "required": true
+      }
+    }
+  },
+  "ScanResult": {
+    "computed": {
+      "summary": true
+    },
+    "fields": {
+      "account_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "assets": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "completed_at": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "compliance": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "edges": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "findings": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "provider": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "region": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "scan_id": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "started_at": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      }
+    }
+  }
+}

@@ -1,0 +1,2497 @@
+{
+  "group": {
+    "commands": {
+      "call": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "audit_log": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUDIT_LOG",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--audit-log"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "allow_dash": false,
+              "dir_okay": false,
+              "exists": false,
+              "file_okay": true,
+              "name": "file",
+              "param_type": "Path",
+              "readable": true,
+              "writable": false
+            }
+          },
+          "config_path": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "-c",
+              "--config"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_POLICY",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "prefix": {
+            "count": false,
+            "default": "",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--prefix"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "principal_id": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--principal-id"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "raw": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--raw"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "raw_args": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--args"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "registry_ref": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--registry"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "roles": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--role"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "timeout": {
+            "count": false,
+            "default": 300.0,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--timeout"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          },
+          "tool": {
+            "default": null,
+            "envvar": null,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "tool"
+            ],
+            "param_type_name": "argument",
+            "required": true,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          }
+        }
+      },
+      "config": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "client": {
+            "count": false,
+            "default": "claude-desktop",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--client"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "case_sensitive": true,
+              "choices": [
+                "claude-desktop",
+                "claude-code",
+                "cursor",
+                "vscode"
+              ],
+              "name": "choice",
+              "param_type": "Choice"
+            }
+          },
+          "command": {
+            "count": false,
+            "default": "auto",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--command"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "name": {
+            "count": false,
+            "default": "cloudg",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--name"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "token_env": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--token-env"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "transport": {
+            "count": false,
+            "default": "stdio",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--transport"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "case_sensitive": true,
+              "choices": [
+                "stdio",
+                "http"
+              ],
+              "name": "choice",
+              "param_type": "Choice"
+            }
+          },
+          "url": {
+            "count": false,
+            "default": "http://127.0.0.1:8765/mcp",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--url"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          }
+        }
+      },
+      "prompts": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "as_json": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--json"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "audit_log": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUDIT_LOG",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--audit-log"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "allow_dash": false,
+              "dir_okay": false,
+              "exists": false,
+              "file_okay": true,
+              "name": "file",
+              "param_type": "Path",
+              "readable": true,
+              "writable": false
+            }
+          },
+          "config_path": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "-c",
+              "--config"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_POLICY",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "prefix": {
+            "count": false,
+            "default": "",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--prefix"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "principal_id": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--principal-id"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "registry_ref": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--registry"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "roles": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--role"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "timeout": {
+            "count": false,
+            "default": 300.0,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--timeout"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          }
+        }
+      },
+      "read": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "audit_log": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUDIT_LOG",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--audit-log"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "allow_dash": false,
+              "dir_okay": false,
+              "exists": false,
+              "file_okay": true,
+              "name": "file",
+              "param_type": "Path",
+              "readable": true,
+              "writable": false
+            }
+          },
+          "config_path": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "-c",
+              "--config"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_POLICY",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "prefix": {
+            "count": false,
+            "default": "",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--prefix"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "principal_id": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--principal-id"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "registry_ref": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--registry"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "roles": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--role"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "timeout": {
+            "count": false,
+            "default": 300.0,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--timeout"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          },
+          "uri": {
+            "default": null,
+            "envvar": null,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "uri"
+            ],
+            "param_type_name": "argument",
+            "required": true,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          }
+        }
+      },
+      "resources": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "as_json": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--json"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "audit_log": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUDIT_LOG",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--audit-log"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "allow_dash": false,
+              "dir_okay": false,
+              "exists": false,
+              "file_okay": true,
+              "name": "file",
+              "param_type": "Path",
+              "readable": true,
+              "writable": false
+            }
+          },
+          "config_path": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "-c",
+              "--config"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_POLICY",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "prefix": {
+            "count": false,
+            "default": "",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--prefix"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "principal_id": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--principal-id"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "registry_ref": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--registry"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "roles": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--role"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "timeout": {
+            "count": false,
+            "default": 300.0,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--timeout"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          }
+        }
+      },
+      "serve": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "allow_unauthenticated": {
+            "count": false,
+            "default": false,
+            "envvar": "CLOUDG_MCP_ALLOW_UNAUTHENTICATED",
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--allow-unauthenticated"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "allowed_hosts": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--allowed-host"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "allowed_origins": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--allowed-origin"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "audit_log": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUDIT_LOG",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--audit-log"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "allow_dash": false,
+              "dir_okay": false,
+              "exists": false,
+              "file_okay": true,
+              "name": "file",
+              "param_type": "Path",
+              "readable": true,
+              "writable": false
+            }
+          },
+          "auth_tokens": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUTH_TOKENS",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--auth-token"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "cache_ttl": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--cache-ttl"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          },
+          "config_path": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "-c",
+              "--config"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "cors_origins": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--cors-origin"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "flavor": {
+            "count": false,
+            "default": "auto",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--flavor"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "case_sensitive": true,
+              "choices": [
+                "auto",
+                "native",
+                "sdk",
+                "fastmcp"
+              ],
+              "name": "choice",
+              "param_type": "Choice"
+            }
+          },
+          "host": {
+            "count": false,
+            "default": "127.0.0.1",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--host"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "http_path": {
+            "count": false,
+            "default": "/mcp",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--path"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "json_response": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--json-response"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "log_level": {
+            "count": false,
+            "default": "WARNING",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--log-level"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "case_sensitive": false,
+              "choices": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR"
+              ],
+              "name": "choice",
+              "param_type": "Choice"
+            }
+          },
+          "max_concurrency": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--max-concurrency"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "integer",
+              "param_type": "Int"
+            }
+          },
+          "page_size": {
+            "count": false,
+            "default": 100,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--page-size"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "integer",
+              "param_type": "Int"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_POLICY",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "port": {
+            "count": false,
+            "default": 8765,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--port"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "integer",
+              "param_type": "Int"
+            }
+          },
+          "prefix": {
+            "count": false,
+            "default": "",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--prefix"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "registry_ref": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--registry"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "stateless": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--stateless"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "timeout": {
+            "count": false,
+            "default": 300.0,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--timeout"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          },
+          "transport": {
+            "count": false,
+            "default": "stdio",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--transport"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "case_sensitive": true,
+              "choices": [
+                "stdio",
+                "http",
+                "streamable-http",
+                "sse"
+              ],
+              "name": "choice",
+              "param_type": "Choice"
+            }
+          }
+        }
+      },
+      "tools": {
+        "deprecated": false,
+        "hidden": false,
+        "kind": "command",
+        "options": {
+          "_click_default_help": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--help"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "as_json": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--json"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "audit_log": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_AUDIT_LOG",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--audit-log"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "allow_dash": false,
+              "dir_okay": false,
+              "exists": false,
+              "file_okay": true,
+              "name": "file",
+              "param_type": "Path",
+              "readable": true,
+              "writable": false
+            }
+          },
+          "categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "config_path": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "-c",
+              "--config"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "datasets": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--dataset"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "exclude_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--exclude-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_categories": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-category"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "include_tools": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--include-tool"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "policy": {
+            "count": false,
+            "default": null,
+            "envvar": "CLOUDG_MCP_POLICY",
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--policy"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "prefix": {
+            "count": false,
+            "default": "",
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--prefix"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "principal_id": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--principal-id"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "read_only": {
+            "count": false,
+            "default": false,
+            "envvar": null,
+            "flag_value": true,
+            "hidden": false,
+            "is_flag": true,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--read-only"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "boolean",
+              "param_type": "Bool"
+            }
+          },
+          "registry_ref": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--registry"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "roles": {
+            "count": false,
+            "default": null,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": true,
+            "nargs": 1,
+            "opts": [
+              "--role"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "text",
+              "param_type": "String"
+            }
+          },
+          "timeout": {
+            "count": false,
+            "default": 300.0,
+            "envvar": null,
+            "hidden": false,
+            "is_flag": false,
+            "multiple": false,
+            "nargs": 1,
+            "opts": [
+              "--timeout"
+            ],
+            "param_type_name": "option",
+            "required": false,
+            "secondary_opts": [],
+            "type": {
+              "name": "float",
+              "param_type": "Float"
+            }
+          }
+        }
+      }
+    },
+    "deprecated": false,
+    "hidden": false,
+    "kind": "group",
+    "options": {
+      "_click_default_help": {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "flag_value": true,
+        "hidden": false,
+        "is_flag": true,
+        "multiple": false,
+        "nargs": 1,
+        "opts": [
+          "--help"
+        ],
+        "param_type_name": "option",
+        "required": false,
+        "secondary_opts": [],
+        "type": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    }
+  },
+  "main": {
+    "params": [
+      {
+        "default": "None",
+        "kind": "POSITIONAL_OR_KEYWORD",
+        "name": "argv"
+      }
+    ]
+  }
+}
