@@ -283,13 +283,21 @@ class MultiAccountCollector:
     def _build_aws_collector(
         self, session: Any, region: str, account_id: str | None, is_primary: bool
     ) -> Any:
-        from cloudg.collectors.aws import AsyncAWSCollector
+        from cloudg.collectors.aws import AsyncAWSCollector, apply_network_edge_options
 
         collector_cls = self._collector_overrides.get("aws", AsyncAWSCollector)
         kwargs: dict[str, Any] = {}
         if getattr(collector_cls, "supports_region_scoping", False):
             kwargs["is_primary_region"] = is_primary
-        return collector_cls(session=session, region=region, account_id=account_id, **kwargs)
+        collector = collector_cls(session=session, region=region, account_id=account_id, **kwargs)
+        # Opt-in switches, no-ops with today's defaults: aws.extended_network_edges
+        # and (deep inventory collectors only) aws.iam_policy_documents
+        aws_cfg = getattr(self._config, "aws", None)
+        if getattr(aws_cfg, "iam_policy_documents", False):
+            from cloudg.inventory.aws_deep import apply_iam_document_options
+
+            collector = apply_iam_document_options(collector, aws_cfg)
+        return apply_network_edge_options(collector, aws_cfg)
 
     @staticmethod
     def _record_aws_coverage(

@@ -82,6 +82,7 @@ class DeepInventoryOptions:
     cloud_control_exclude: list[str] | None = None
     cloud_control_concurrency: int = 6
     extended_network_edges: bool = False
+    iam_policy_documents: bool = False
 
 
 class AWSDeepInventoryCollector(
@@ -125,6 +126,12 @@ class AWSDeepInventoryCollector(
             table's blackhole routes move from ``metadata["routes"]`` to
             ``metadata["blackhole_routes"]`` so no traversable ``ROUTE`` edge
             is derived from them.
+        iam_policy_documents: Opt-in: keep every IAM principal's policy
+            documents, attachments and boundary, and every version of each
+            customer-managed policy (``aws.iam_policy_documents``; see
+            :mod:`cloudg.inventory.aws_services.identity`), so the identity
+            analysis can evaluate permissions. Off leaves the IAM assets as
+            they were.
     """
 
     supports_region_scoping = True
@@ -160,6 +167,10 @@ class AWSDeepInventoryCollector(
         self._cloud_control_exclude = list(opts.cloud_control_exclude or [])
         self._cloud_control_concurrency = opts.cloud_control_concurrency
         self.extended_network_edges = opts.extended_network_edges
+        if opts.iam_policy_documents:
+            # Instance attribute only when asked for: the class default of
+            # IdentityCollectorsMixin stays False
+            self._iam_policy_documents = True
 
     # ------------------------------------------------------------------
     # Network fabric collectors
@@ -582,8 +593,25 @@ class AWSDeepInventoryCollector(
         return merged
 
 
+def apply_iam_document_options(collector: Any, aws_config: Any) -> Any:
+    """Switch on ``aws.iam_policy_documents`` for a collector built from config.
+
+    Leaves the collector untouched when the option is off (the default) or
+    when the collector has no IAM document switch (the ``cloudg run``
+    collector), so other collector classes keep working. Returns
+    ``collector``.
+    """
+    if getattr(aws_config, "iam_policy_documents", False) and hasattr(
+        collector, "_iam_policy_documents"
+    ):
+        collector._iam_policy_documents = True
+    return collector
+
+
 # Public API, including names re-exported from the split-out modules
+
 __all__ = [
+    "apply_iam_document_options",
     "asset_type_from_arn",
     "AWSDeepInventoryCollector",
     "DEEP_TASK_METHODS",

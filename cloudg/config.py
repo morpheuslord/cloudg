@@ -18,6 +18,7 @@ from cloudg.config_ratelimit import (
 __all__ = [
     "AWSConfig",
     "AWSOrganizationConfig",
+    "AnalysisConfig",
     "AzureConfig",
     "CloudGConfig",
     "GCPConfig",
@@ -126,6 +127,13 @@ class AWSConfig(BaseModel):
         default=False,
         description="Also emit IPv6, security-group-reference and prefix-list rule edges, "
         "NACL allow-rule edges and route state (adds exposure findings; off keeps today's edges)",
+    )
+    iam_policy_documents: bool = Field(
+        default=False,
+        description="cloudg map: also keep every IAM principal's inline policy documents, "
+        "attached policy ARNs and permissions boundary, and every version of each "
+        "customer-managed policy, under new metadata keys, so the identity analysis can "
+        "evaluate permissions (off keeps the IAM assets as they are)",
     )
 
 
@@ -507,6 +515,50 @@ class RulesetConfig(BaseModel):
         return value
 
 
+class AnalysisConfig(BaseModel):
+    """Opt-in identity, attack-path and port analyses (all off by default).
+
+    When any of them is on, `cloudg run` and `cloudg map` also write the
+    files `cloudg paths` writes (identity-graph.json, attack-paths.json,
+    paths-findings.json) into their output directory. Existing files and
+    findings are never changed: the new findings go to paths-findings.json
+    only. See docs/ANALYSIS.md.
+    """
+
+    identity_paths: bool = Field(
+        default=False,
+        description="Derive who-can-become-whom identity edges (AWS IAM, Azure RBAC and "
+        "Entra, GCP IAM): identity-graph.json and the CLOUDG-IAM-* findings",
+    )
+    attack_paths: bool = Field(
+        default=False,
+        description="Rank attack paths from internet entry points and principals to crown "
+        "jewels: attack-paths.json and the CLOUDG-PATH-* findings",
+    )
+    port_reachability: bool = Field(
+        default=False,
+        description="Port-aware internet exposure: the ports that reach each node, in "
+        "attack-paths.json, and the CLOUDG-NET-001 findings",
+    )
+    known_accounts_file: str | None = Field(
+        default=None,
+        description="YAML list of known vendor AWS accounts (the fwd:cloudsec "
+        "known_aws_accounts format), kept out of CLOUDG-IAM-005",
+    )
+    max_hops: int = Field(default=8, ge=1, le=16, description="Longest attack path, in moves")
+    top_k: int = Field(
+        default=10,
+        ge=0,
+        le=50,
+        description="Most likely attack paths kept besides the best per target",
+    )
+
+    @property
+    def enabled(self) -> bool:
+        """True when any of the analyses is switched on."""
+        return self.identity_paths or self.attack_paths or self.port_reachability
+
+
 class CloudGConfig(BaseModel):
     """Root configuration model.
 
@@ -539,6 +591,10 @@ class CloudGConfig(BaseModel):
     ratelimit: RateLimitConfig = Field(
         default_factory=RateLimitConfig,
         description="Throttling resilience: rate limits, retries, circuit breakers, live-run guard",
+    )
+    analysis: AnalysisConfig = Field(
+        default_factory=AnalysisConfig,
+        description="Opt-in identity, attack-path and port analyses (off by default)",
     )
     log_file: str | None = None
     log_format: Literal["text", "json"] = Field(
