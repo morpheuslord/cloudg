@@ -304,3 +304,53 @@ def findings(graph: IdentityGraph, assets: list[CloudAsset]) -> list[Finding]:
     for rule in _FINDING_RULES:
         out.extend(rule(graph))
     return sorted(out, key=lambda f: (f.source_finding_id or "", f.id))
+
+
+# Names kept importable from this module after it was split into helper
+# modules. Nothing here calls them; listing them marks them as deliberate
+# re-exports rather than leftover imports.
+_SPLIT_REEXPORTS = (
+    _admin,
+    _app_sps,
+    _attr,
+    _azure_edges,
+    _behind,
+    _broad_federation,
+    _controllable_identities,
+    _credential_adders,
+    _eligible_tier_zero,
+    _external_apps,
+    _finding,
+    _key,
+    _key_vault_writers,
+    _label,
+    _owned_privileged_sps,
+    _severity,
+    _AZ,
+    _Deny,
+    _descendant_subscriptions,
+    _DirRole,
+    _ENTRA_PRINCIPAL,
+    _ev,
+    _Fact,
+    _Grant,
+    _GUID_RE,
+    _high_scope,
+    _KEY_VAULT,
+    _MG_PREFIX,
+    _norm,
+    _pattern,
+    _permits,
+    _SUB_RE,
+    _subscription,
+    _UAMI_FIC,
+    _vault_mode,
+    _ArmRule,
+    _DATA_FILE,
+    analysis_finding,
+    CONFIDENCE_CONDITIONAL,
+    CONFIDENCE_DEFINITE,
+    IdentityEdge,
+    CloudProvider,
+    Severity,
+)
