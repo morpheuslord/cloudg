@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import shutil
 import subprocess  # nosec B404 - runs the wrapped scanner CLIs with argv lists, never a shell
 import tempfile
@@ -58,6 +57,42 @@ def _compliance_frameworks(finding_data: dict[str, Any]) -> list[str]:
             if needle in name and framework not in frameworks:
                 frameworks.append(framework)
     return frameworks
+
+
+def _closing_brace(content: str) -> int:
+    """Index of the ``}`` that ends the results object, or -1.
+
+    Only whitespace, at most one ``;`` and more whitespace may follow it,
+    so it is the last character left once those are stripped.
+    """
+    tail = content.rstrip()
+    if tail.endswith(";"):
+        tail = tail[:-1].rstrip()
+    return len(tail) - 1 if tail.endswith("}") else -1
+
+
+def _results_json(content: str) -> str | None:
+    """The JSON object of a ``scoutsuite_results = {...};`` file, or None.
+
+    Gives what ``re.search(r"=\\s*({.*})\\s*;?\\s*$", content, re.DOTALL)``
+    captured: the object from the ``{`` after the first ``=`` that has one
+    (whitespace between them allowed) to the closing ``}`` at the end.
+    That search retried the greedy ``.*`` from every ``=`` it met, so a
+    hostile results file full of ``={`` with no closing brace took time in
+    the square of its size (a few megabytes kept ``cloudg ingest`` and the
+    MCP ``ingest_reports`` tool busy for minutes). This scan reads each
+    character a bounded number of times.
+    """
+    end = _closing_brace(content)
+    pos = content.find("=")
+    while 0 <= pos < end:
+        brace = pos + 1
+        while brace < end and content[brace].isspace():
+            brace += 1
+        if content[brace] == "{":
+            return content[brace : end + 1]
+        pos = content.find("=", brace)
+    return None
 
 
 class ScoutSuiteSettings(TypedDict, total=False):
@@ -240,13 +275,13 @@ class ScoutSuiteScanner(ScannerErrorLog):
 
                 # Strip JS variable assignment: scoutsuite_results = {...}
                 # The JSON object starts after the first '='
-                match = re.search(r"=\s*({.*})\s*;?\s*$", content, re.DOTALL)
-                if not match:
+                payload = _results_json(content)
+                if payload is None:
                     logger.warning("Could not extract JSON from %s", results_file)
                     self._bad_output("no JSON object in the results file", path=str(results_file))
                     continue
 
-                data = json.loads(match.group(1))
+                data = json.loads(payload)
                 findings.extend(self._extract_findings(data, source=str(results_file)))
 
             except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
