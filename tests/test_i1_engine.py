@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import copy
-import inspect
 
 import networkx as nx
 import pytest
 
 from cloudg.config import AnalysisConfig
-from cloudg.graph.attack_paths import rank_attack_paths
+from cloudg.graph.attack_paths import PathSearchOptions
 from cloudg.graph.builder import GraphBuilder
 from cloudg.identity import engine
 from cloudg.identity.model import (
@@ -44,10 +43,10 @@ def _all_estates():
 
 
 def test_defaults_match_rank_attack_paths_and_config() -> None:
-    params = inspect.signature(rank_attack_paths).parameters
-    assert engine.DEFAULT_TOP_K == params["k"].default
-    assert engine.DEFAULT_MAX_HOPS == params["max_hops"].default
-    assert engine.DEFAULT_TIME_BUDGET_S == params["time_budget_s"].default
+    defaults = PathSearchOptions()
+    assert engine.DEFAULT_TOP_K == defaults.k
+    assert engine.DEFAULT_MAX_HOPS == defaults.max_hops
+    assert engine.DEFAULT_TIME_BUDGET_S == defaults.time_budget_s
     cfg = AnalysisConfig()
     assert (cfg.top_k, cfg.max_hops) == (engine.DEFAULT_TOP_K, engine.DEFAULT_MAX_HOPS)
     assert not cfg.enabled
