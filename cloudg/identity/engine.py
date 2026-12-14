@@ -20,6 +20,10 @@ the ``analysis`` section of ``config.yaml`` need them:
   share and ``CLOUDG-PATH-*`` findings.
 - :func:`run_port_reachability` adds the port-aware exposure walk and its
   ``CLOUDG-NET-001`` findings.
+- :func:`run_exact_reachability` refines that walk with each provider's
+  own rule order and deny rules (:mod:`cloudg.graph.exact_reachability`)
+  and adds the ``CLOUDG-NET-002`` findings, reusing the walk when it was
+  already run.
 
 Nothing here runs unless called, nothing writes into the assets, the edges
 or the inventory graph, and every result is sorted so two runs over the
@@ -56,6 +60,7 @@ __all__ = [
     "AttackPathOptions",
     "AttackPathResult",
     "CombinedIdentityGraph",
+    "ExactReachabilityResult",
     "IdentityAnalysisError",
     "IdentityOptions",
     "PortReachabilityResult",
@@ -64,6 +69,7 @@ __all__ = [
     "identity_findings",
     "providers_in",
     "run_attack_paths",
+    "run_exact_reachability",
     "run_port_reachability",
     "sort_findings",
     "sorted_json",
@@ -489,10 +495,17 @@ def run_attack_paths(
 
 @dataclass
 class PortReachabilityResult:
-    """The port-aware exposure walk's per-node result and its findings."""
+    """The port-aware exposure walk's per-node result and its findings.
+
+    ``tier`` is the :class:`~cloudg.graph.port_reachability.PortAwareReachability`
+    that produced them, kept so :func:`run_exact_reachability` can refine
+    the same walk instead of running it again. It takes no part in
+    comparisons or the JSON form.
+    """
 
     exposure: Any  # PortAwareReachability.to_json()
     findings: list[Finding]
+    tier: Any = field(default=None, compare=False, repr=False)
 
     def to_json(self) -> Any:
         return sorted_json(self.exposure)
@@ -508,7 +521,67 @@ def run_port_reachability(inventory_graph: nx.DiGraph) -> PortReachabilityResult
     from cloudg.graph.port_reachability import PortAwareReachability
 
     tier = PortAwareReachability(inventory_graph)
-    return PortReachabilityResult(exposure=tier.to_json(), findings=sort_findings(tier.findings()))
+    return PortReachabilityResult(
+        exposure=tier.to_json(), findings=sort_findings(tier.findings()), tier=tier
+    )
+
+
+# ----------------------------------------------------------------------
+# Provider-exact exposure
+# ----------------------------------------------------------------------
+
+# Node statuses counted in reachability-exact.json, in the order shown
+_EXACT_STATUSES = ("exact", "approximate", "unmodelled")
+
+
+@dataclass
+class ExactReachabilityResult:
+    """The provider-exact refinement of the port walk and its findings."""
+
+    exposure: Any  # ExactReachability.to_json()
+    findings: list[Finding]
+
+    def counts(self) -> dict[str, int]:
+        """How many nodes were evaluated, how many have definite traffic, by status.
+
+        Kept in the JSON so a reader sees at a glance how much of the
+        answer is exact and how much fell back to the port walk.
+        """
+        nodes = self.exposure.get("nodes", [])
+        out = {"nodes": len(nodes), "definite_nodes": 0}
+        out.update({status: 0 for status in _EXACT_STATUSES})
+        for node in nodes:
+            if node.get("definite"):
+                out["definite_nodes"] += 1
+            if node.get("status") in out:
+                out[node["status"]] += 1
+        return out
+
+    def to_json(self) -> Any:
+        return sorted_json({**self.exposure, "counts": self.counts()})
+
+
+def run_exact_reachability(
+    inventory_graph: nx.DiGraph,
+    assets: Sequence[CloudAsset],
+    *,
+    tier_a: Any = None,
+) -> ExactReachabilityResult:
+    """Which traffic the providers' own rules certainly let in, per node.
+
+    Runs :class:`cloudg.graph.exact_reachability.ExactReachability` over
+    the inventory graph and the assets it was built from (the graph alone
+    holds no rule order or deny rules). ``tier_a`` is the
+    :class:`~cloudg.graph.port_reachability.PortAwareReachability` of
+    :func:`run_port_reachability` over the same graph (its result's
+    ``tier``), so the walk is not repeated; without it one is built. Reads
+    both inputs without changing them and returns the JSON form and the
+    ``CLOUDG-NET-002`` findings.
+    """
+    from cloudg.graph.exact_reachability import ExactReachability
+
+    tier = ExactReachability(inventory_graph, assets=assets, tier_a=tier_a)
+    return ExactReachabilityResult(exposure=tier.to_json(), findings=sort_findings(tier.findings()))
 
 
 # ----------------------------------------------------------------------

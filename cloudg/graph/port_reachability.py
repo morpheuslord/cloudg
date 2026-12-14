@@ -96,11 +96,13 @@ from cloudg.identity.model import analysis_finding
 from cloudg.schema.models import AssetType, EdgeType, Finding, Severity
 
 __all__ = [
+    "FILTER_ATTACHMENT_TYPES",
     "NON_WORKLOAD_TYPES",
     "PORT_REACHABILITY_SOURCE_TOOL",
     "RULE_SENSITIVE_PORT_REACHABLE",
     "PathStep",
     "PortAwareReachability",
+    "hands_traffic_on",
 ]
 
 PORT_REACHABILITY_SOURCE_TOOL = "cloudg-reachability-ports"
@@ -127,8 +129,22 @@ _NETWORK_PLUMBING_TYPES = frozenset(
 # and routing constructs the existing exposure findings skip
 # (reachability.NON_RESOURCE_TYPES), plus network plumbing. Interfaces and
 # public IPs are skipped too while they hand their traffic on to a resource
-# (an ATTACHED_TO edge out of them), which then gets the finding.
+# (an ATTACHED_TO edge out of them to something that is not a traffic
+# filter; see hands_traffic_on), which then gets the finding.
 NON_WORKLOAD_TYPES = frozenset(NON_RESOURCE_TYPES) | _NETWORK_PLUMBING_TYPES
+
+# ATTACHED_TO targets that filter an interface's traffic rather than take
+# it: an AWS ENI points at its own security groups and an Azure NIC at its
+# NSG, but neither edge hands the traffic to another resource.
+FILTER_ATTACHMENT_TYPES = frozenset(
+    {
+        AssetType.SECURITY_GROUP,
+        AssetType.NSG,
+        AssetType.NACL,
+        AssetType.NETWORK_FIREWALL,
+    }
+)
+_FILTER_ATTACHMENT_VALUES = frozenset(t.value for t in FILTER_ATTACHMENT_TYPES)
 
 _INTERFACE_TYPES = frozenset({AssetType.NETWORK_INTERFACE, AssetType.ELASTIC_IP})
 
@@ -178,6 +194,11 @@ class PortAwareReachability:
         self._entries: list[str] | None = None
         self._rule_backed: dict[str, PortSet] | None = None
         self._parents: dict[str, dict[_State, _Parent]] = {}
+
+    @property
+    def graph(self) -> nx.DiGraph:
+        """The graph this analysis walks (read-only), so callers can share it."""
+        return self._graph
 
     # --- the walk ---------------------------------------------------------
 
@@ -352,15 +373,9 @@ class PortAwareReachability:
             return None
         if asset_type in NON_WORKLOAD_TYPES:
             return None
-        if asset_type in _INTERFACE_TYPES and self._hands_traffic_on(node_id):
+        if asset_type in _INTERFACE_TYPES and hands_traffic_on(self._graph, node_id):
             return None
         return asset_type
-
-    def _hands_traffic_on(self, node_id: str) -> bool:
-        return any(
-            data.get("edge_type") == EdgeType.ATTACHED_TO.value
-            for _u, _v, data in self._graph.out_edges(node_id, data=True)
-        )
 
     def _finding(
         self, node_id: str, asset_type: AssetType, hits: list[tuple[int, str, list[str]]]
@@ -418,6 +433,30 @@ class PortAwareReachability:
             f"protocol={data.get('protocol') or '-'} ports={data.get('port_range') or '-'} "
             f"cidr={data.get('cidr') or '-'}"
         )
+
+
+def hands_traffic_on(graph: nx.DiGraph, node_id: str) -> bool:
+    """True when an interface or public IP passes its traffic on to a resource.
+
+    That is an ``ATTACHED_TO`` edge out of ``node_id`` to an inventoried
+    node that is not a traffic filter (:data:`FILTER_ATTACHMENT_TYPES`).
+    The resource then carries the sensitive port finding instead of the
+    interface. An edge to a security group, NSG, NACL or firewall does not
+    count: an AWS ENI points at its own groups that way, and counting it
+    left an ENI on its own without any finding. An edge to a placeholder
+    (a reference that was never collected, which the graph builder marks
+    external) does not count either, since that node could never carry
+    the finding itself.
+    """
+    for _source, target, data in graph.out_edges(node_id, data=True):
+        if data.get("edge_type") != EdgeType.ATTACHED_TO.value:
+            continue
+        attrs = graph.nodes[target]
+        if attrs.get("is_external") or not attrs.get("asset_type"):
+            continue
+        if attrs["asset_type"] not in _FILTER_ATTACHMENT_VALUES:
+            return True
+    return False
 
 
 def _sensitive_hits(ports: PortSet) -> Iterator[tuple[int, str, list[str]]]:
