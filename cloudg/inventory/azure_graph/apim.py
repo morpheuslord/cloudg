@@ -10,7 +10,7 @@ policies: ``validate-jwt`` and ``validate-azure-ad-token`` become
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from cloudg.inventory.aws_services._base import rel
 from cloudg.inventory.azure_graph.helpers import (
@@ -37,14 +37,89 @@ if TYPE_CHECKING:
 _MAX_POLICY_CHARS = 200_000
 
 _JWT_RE = re.compile(r"<validate-(jwt|azure-ad-token)\b(.*?)(?:/>|</validate-\1>)", re.S | re.I)
-_ATTR_RE = re.compile(r'([a-zA-Z-]+)\s*=\s*"([^"]*)"')
+# A name never starts in the middle of a run of name characters: if it
+# could match from there, it could from the start of the run, which
+# findall tries first. Without the lookbehind, a long run with no "="
+# after it was re-read from every one of its characters.
+_ATTR_RE = re.compile(r'(?<![a-zA-Z-])([a-zA-Z-]+)\s*=\s*"([^"]*)"')
 _BACKEND_RE = re.compile(r"<set-backend-service\b([^>]*)>", re.I)
 _SEND_RE = re.compile(r"<send-request\b.*?<set-url>\s*([^<\s]+)\s*</set-url>", re.S | re.I)
 _URL_RE = re.compile(r'url="([^"]+)"', re.I)
 
+# The opening tags of the three element patterns above, and what can close them
+_JWT_OPEN_RE = re.compile(r"<validate-(jwt|azure-ad-token)\b", re.I)
+_JWT_END_RES = {
+    kind: re.compile(rf"</validate-{kind}>", re.I) for kind in ("jwt", "azure-ad-token")
+}
+_BACKEND_OPEN_RE = re.compile(r"<set-backend-service\b", re.I)
+_SEND_OPEN_RE = re.compile(r"<send-request\b", re.I)
+_SET_URL_RE = re.compile(r"<set-url>\s*[^<\s]+\s*</set-url>", re.I)
+
 
 def _attrs(text: str) -> dict[str, str]:
     return {k.lower(): v for k, v in _ATTR_RE.findall(text)}
+
+
+def _last_start(pattern: re.Pattern[str], text: str) -> int:
+    """Where the last match of ``pattern`` in ``text`` starts, or -1."""
+    last = -1
+    for match in pattern.finditer(text):
+        last = match.start()
+    return last
+
+
+def _find_elements(
+    pattern: re.Pattern[str],
+    opener: re.Pattern[str],
+    text: str,
+    closes: Callable[[re.Match[str]], bool],
+) -> list[Any]:
+    """``pattern.findall(text)``, without retrying tags that cannot close.
+
+    ``pattern`` starts with ``opener`` and its lazy body runs to the first
+    closing text. findall tried it from every opening tag, and one with no
+    closing text after it read on to the end of the policy, so a policy of
+    opening tags alone took time in the square of its length. ``closes``
+    says, from precomputed positions, whether any closing text follows an
+    opening tag; only those are matched, and each match reads up to its own
+    end, which the next one starts after.
+    """
+    found: list[Any] = []
+    resume = 0
+    for opened in opener.finditer(text):
+        if opened.start() < resume or not closes(opened):
+            continue
+        match = pattern.match(text, opened.start())
+        if match is None:
+            continue
+        found.append(match.groups() if pattern.groups > 1 else match.group(1))
+        resume = match.end()
+    return found
+
+
+def _jwt_blocks(xml: str) -> list[Any]:
+    """``_JWT_RE.findall(xml)``: (kind, body) of every validate-jwt / azure-ad-token block."""
+    self_close = xml.rfind("/>")
+    ends = {kind: _last_start(end, xml) for kind, end in _JWT_END_RES.items()}
+    fallback = max(ends.values())
+
+    def closes(opened: re.Match[str]) -> bool:
+        end = ends.get(opened.group(1).lower(), fallback)
+        return max(self_close, end) >= opened.end()
+
+    return _find_elements(_JWT_RE, _JWT_OPEN_RE, xml, closes)
+
+
+def _backend_tags(xml: str) -> list[Any]:
+    """``_BACKEND_RE.findall(xml)``: the attribute text of every set-backend-service tag."""
+    last = xml.rfind(">")
+    return _find_elements(_BACKEND_RE, _BACKEND_OPEN_RE, xml, lambda o: last >= o.end())
+
+
+def _send_urls(xml: str) -> list[Any]:
+    """``_SEND_RE.findall(xml)``: the set-url of every send-request."""
+    last = _last_start(_SET_URL_RE, xml)
+    return _find_elements(_SEND_RE, _SEND_OPEN_RE, xml, lambda o: last >= o.end())
 
 
 def _api_hosts(d: _Draft, b: "AzureAssetBuilder", url: Any) -> None:
@@ -96,7 +171,7 @@ class _PolicyDocument:
     def jwt_validations(self) -> list[dict[str, Any]]:
         """Every ``validate-jwt`` / ``validate-azure-ad-token`` block."""
         jwt = []
-        for kind, body in _JWT_RE.findall(self.xml):
+        for kind, body in _jwt_blocks(self.xml):
             attrs = _attrs(body.split(">", 1)[0])
             idps = [host_of(u) for u in _URL_RE.findall(body)]
             jwt.append(
@@ -129,7 +204,7 @@ class _PolicyDocument:
 
     def follow_backends(self) -> None:
         """``set-backend-service`` routes by backend ID or base URL; templated ones are skipped."""
-        for match in _BACKEND_RE.findall(self.xml):
+        for match in _backend_tags(self.xml):
             attrs = _attrs(match)
             backend = attrs.get("backend-id")
             if backend and self.service and "@" not in backend and "{" not in backend:
@@ -151,7 +226,7 @@ class _PolicyDocument:
 
     def follow_send_requests(self) -> None:
         """Hosts called by ``send-request`` with a fixed URL."""
-        for url in _SEND_RE.findall(self.xml):
+        for url in _send_urls(self.xml):
             if "{" not in url and "@" not in url:
                 self.b.defer(
                     self.owner,

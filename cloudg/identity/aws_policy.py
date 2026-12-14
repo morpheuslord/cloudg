@@ -258,12 +258,34 @@ def parse_policies(docs: Iterable[Any]) -> tuple[Statement, ...]:
 # ---------------------------------------------------------------------------
 
 
+def _glob_chunk(chunk: str) -> str:
+    """Regex for a run of a wildcard with no ``*``: ``?`` is one character,
+    everything else is escaped, so regex metacharacters in a policy stay literal."""
+    return "".join("." if ch == "?" else re.escape(ch) for ch in chunk)
+
+
 @lru_cache(maxsize=16384)
 def _glob(pattern: str, ignore_case: bool) -> re.Pattern[str]:
-    """Compile an IAM wildcard (``*`` any run, ``?`` one character), escaping
-    every other character, so regex metacharacters in a policy stay literal."""
-    parts = [".*" if ch == "*" else "." if ch == "?" else re.escape(ch) for ch in pattern]
-    return re.compile("".join(parts), re.DOTALL | (re.IGNORECASE if ignore_case else 0))
+    """Compile an IAM wildcard (``*`` any run, ``?`` one character) for ``fullmatch``.
+
+    Each ``*`` used to become its own ``.*``, so a policy with many of them
+    (``arn:aws:s3:::b/**********x``, or ``*a*a*a*a*a*z`` against a resource
+    named ``aaaa...``) made the regex engine try every way of splitting the
+    ARN between them: seconds to hours for one match, on a policy or
+    resource name anyone allowed to write one can choose. The pattern now
+    matches the same strings with backtracking bounded the way
+    :func:`fnmatch.translate` bounds it: runs of ``*`` are one gap, and each
+    text between two gaps is taken at its first occurrence in an atomic
+    group. Taking the first occurrence never loses a match, because every
+    piece has a fixed length and a gap may hold any character.
+    """
+    chunks = [_glob_chunk(c) for c in re.split(r"\*+", pattern)]
+    if len(chunks) == 1:
+        text = chunks[0]
+    else:
+        middle = "".join(f"(?>.*?{c})" for c in chunks[1:-1])
+        text = f"{chunks[0]}{middle}.*{chunks[-1]}"
+    return re.compile(text, re.DOTALL | (re.IGNORECASE if ignore_case else 0))
 
 
 def arn_matches(pattern: str, arn: str) -> bool:
