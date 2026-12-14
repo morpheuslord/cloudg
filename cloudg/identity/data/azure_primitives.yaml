@@ -10,7 +10,7 @@
 
 sources:
   entra_roles: https://learn.microsoft.com/azure/active-directory/roles/permissions-reference
-  password_reset: https://learn.microsoft.com/en-us/azure/active-directory/roles/privileged-roles-permissions
+  reset_matrix: https://learn.microsoft.com/en-us/azure/active-directory/roles/privileged-roles-permissions
   role_assignable_groups: https://learn.microsoft.com/azure/active-directory/roles/groups-concept
   azure_builtin_roles: https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles
   elevate_access: https://learn.microsoft.com/en-us/azure/role-based-access-control/elevate-access-global-admin
@@ -18,10 +18,10 @@ sources:
   first_party_block: https://dirkjanm.io/azure-ad-privilege-escalation-application-admin/
   federated_credentials: https://dirkjanm.io/persisting-with-federated-credentials-entra-apps-managed-identities/
   key_vault_access_policies: https://securitylabs.datadoghq.com/articles/escalating-privileges-to-read-secrets-with-azure-key-vault-access-policies.md
-  managed_identity_tokens: https://microsoft.github.io/Azure-Threat-Research-Matrix/CredentialAccess/AZT601/AZT601
+  managed_identity_theft: https://microsoft.github.io/Azure-Threat-Research-Matrix/CredentialAccess/AZT601/AZT601
   graph_grant_role: https://bloodhound.specterops.io/resources/edges/az-mg-grant-role.md
   graph_grant_app_roles: https://bloodhound.specterops.io/resources/edges/az-mg-grant-app-roles.md
-  graph_add_secret: https://bloodhound.specterops.io/resources/edges/az-mg-add-secret.md
+  graph_app_takeover: https://bloodhound.specterops.io/resources/edges/az-mg-add-secret.md
   graph_add_owner: https://bloodhound.specterops.io/resources/edges/az-mg-add-owner
   graph_add_member: https://bloodhound.specterops.io/resources/edges/az-mg-add-member.md
 
@@ -230,7 +230,7 @@ graph_app_roles:
     privileged: true
     capabilities: [add_credential_all]
     primitive: A11
-    source: graph_add_secret
+    source: graph_app_takeover
   serviceprincipalendpoint.readwrite.all:
     privileged: true
     capabilities: [add_credential_sps]
