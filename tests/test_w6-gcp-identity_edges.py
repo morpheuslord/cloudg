@@ -293,7 +293,7 @@ def test_catalogue_loads_roles_and_groups():
     assert "cloudg:owner" in cat.roles["roles/owner"]
     assert "iam.serviceAccounts.actAs" in cat.roles["roles/owner"]
     assert "cloudg:owner" not in cat.roles["roles/editor"]
-    assert "token.actions.githubusercontent.com" in cat.shared_issuers
+    assert {"token.actions.githubusercontent.com"} <= cat.shared_issuers
     assert {p.id for p in cat.for_target("scope")} == {"G14", "G23"}
 
 

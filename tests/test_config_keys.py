@@ -147,7 +147,7 @@ def test_engine_reports_follow_formats_and_inline_js(tmp_path):
     assert not errors
     assert set(paths) == {"html"}
     assert not (tmp_path / "findings.json").exists()
-    assert "cdn.jsdelivr.net" in paths["html"].read_text(encoding="utf-8")
+    assert "https://cdn.jsdelivr.net/npm/" in paths["html"].read_text(encoding="utf-8")
 
 
 def test_engine_run_from_reports_uses_report_output_dir(tmp_path, monkeypatch):
@@ -178,7 +178,7 @@ def test_run_render_phase_follows_formats_and_inline_js(tmp_path):
     _render_run_reports(_scan_result(), graph_json, _make_assets(), _make_edges(), tmp_path, cfg)
     assert (tmp_path / "topology.svg").exists()
     assert not (tmp_path / "findings.json").exists()
-    assert "cdn.jsdelivr.net" in (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert "https://cdn.jsdelivr.net/npm/" in (tmp_path / "report.html").read_text(encoding="utf-8")
 
     # Without a config every format is written, as before
     other = tmp_path / "all"
