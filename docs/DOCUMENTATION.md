@@ -23,6 +23,7 @@ Since 0.6.0 cloudg also runs as an MCP server for AI agents, and paces every clo
 - [MCP privacy](https://github.com/morpheuslord/cloudg/blob/main/docs/MCP_PRIVACY.md): policies, profiles, roles, transforms, detectors and the pseudonym vault.
 - [MCP internals](https://github.com/morpheuslord/cloudg/blob/main/docs/MCP_INTERNALS.md): how the layer is built, for contributors.
 - [Rate limits and throttling](https://github.com/morpheuslord/cloudg/blob/main/docs/RESILIENCE.md): the shared rate limiter, circuit breakers and retries, per-provider wiring, every `ratelimit` key, and the guard on live collections.
+- [Opt-in analyses](https://github.com/morpheuslord/cloudg/blob/main/docs/ANALYSIS.md): identity edges, attack paths, port exposure and snapshot diff, all off by default.
 
 Contents:
 
