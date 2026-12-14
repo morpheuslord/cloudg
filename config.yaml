@@ -62,6 +62,15 @@ aws:
 
   max_retries: 10          # botocore retries per API call after the first attempt
   retry_mode: adaptive     # legacy | standard | adaptive (botocore client-side rate limiting)
+  # Opt-in network edges: IPv6 (::/0) and group-reference / prefix-list
+  # security group rules, NACL allow entries and route state. Turning this on
+  # adds exposure findings (IPv6-only openings are missed today).
+  extended_network_edges: false
+  # Opt-in for cloudg map: keep each IAM principal's inline policy documents,
+  # attached policies and boundary, and every version of each customer-managed
+  # policy, so the identity analysis (analysis.identity_paths) can evaluate
+  # permissions. Off keeps the IAM assets exactly as they are.
+  iam_policy_documents: false
 
 # ── Azure ──
 azure:
@@ -269,6 +278,20 @@ ratelimit:
   live_caller_max_operations: 0    # per caller per window (0 = unlimited)
   live_caller_window_seconds: 3600
   # live_operation_timeout_seconds: 3600  # cancel a live collection running longer (null: no limit)
+
+# ── Opt-in analyses (docs/ANALYSIS.md) ──
+# All off by default. When one is on, cloudg run and cloudg map also write
+# identity-graph.json, attack-paths.json and paths-findings.json into their
+# output directory; findings.json and the other files are not changed.
+# `cloudg paths` runs the same analyses on a saved output directory.
+analysis:
+  identity_paths: false    # who can become whom: CLOUDG-IAM-* findings
+  attack_paths: false      # ranked attack paths to crown jewels: CLOUDG-PATH-*
+  port_reachability: false # ports the internet reaches per node: CLOUDG-NET-001
+  exact_reachability: false # provider rule order and deny rules: CLOUDG-NET-002
+  known_accounts_file: null  # known vendor AWS accounts (fwd:cloudsec YAML)
+  max_hops: 8              # longest attack path, in moves (at most 16)
+  top_k: 10                # extra most-likely paths besides the best per target (at most 50)
 
 # ── General ──
 log_file: null             # null = console only; set path for file logging

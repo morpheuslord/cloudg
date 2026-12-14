@@ -1,0 +1,1 @@
+‚{"ArtifactName": "./iac", "ArtifactType": "filesystem", "Results": [{"Target": "main.tf", "Type": "terraform", "Misconfigurations": [{"ID": "AVD-AWS-0088", "Title": "S3 bucket encryption not enabled", "Description": "Bucket does not have encryption enabled", "Severity": "HIGH", "Resolution": "Enable encryption"}]}]}

@@ -115,6 +115,65 @@ def _default_policy_document(pol: dict) -> Any:
     )
 
 
+# Opt-in (off by default): the metadata keys the full policy documents go
+# under. New keys, so the default output is unchanged; raw_data is not used
+# because it is excluded from serialisation.
+POLICY_DOCUMENTS_KEY = "iam_policy_documents"
+POLICY_VERSIONS_KEY = "iam_policy_versions"
+
+
+def policy_document_bundle(entity: dict, inline_key: str) -> dict[str, Any]:
+    """Inline policy documents, attached managed policy ARNs and the boundary
+    ARN of one user, group or role, as kept under ``POLICY_DOCUMENTS_KEY``.
+
+    Managed policy documents are not copied here: they live once, with every
+    version, on the policy asset (``POLICY_VERSIONS_KEY``).
+    """
+    boundary = (entity.get("PermissionsBoundary") or {}).get("PermissionsBoundaryArn")
+    return {
+        "inline": [
+            {"name": p.get("PolicyName"), "document": policy_document(p.get("PolicyDocument"))}
+            for p in entity.get(inline_key, [])
+        ],
+        "attached": [
+            {"arn": a.get("PolicyArn"), "name": a.get("PolicyName")}
+            for a in entity.get("AttachedManagedPolicies", [])
+        ],
+        "boundary": boundary or None,
+    }
+
+
+def policy_version_list(pol: dict) -> list[dict[str, Any]]:
+    """Every version of a customer-managed policy, default and non-default,
+    as kept under ``POLICY_VERSIONS_KEY`` (needed to spot an older, broader
+    version that ``iam:SetDefaultPolicyVersion`` could switch back to)."""
+    return [
+        {
+            "version_id": v.get("VersionId"),
+            "is_default": bool(v.get("IsDefaultVersion")),
+            "document": policy_document(v.get("Document")),
+        }
+        for v in pol.get("PolicyVersionList", [])
+    ]
+
+
+def _attach_policy_documents(
+    assets: list[CloudAsset], entities: list[tuple[dict, str]], policies: list[dict]
+) -> None:
+    """Add the opt-in policy-document keys to already built IAM assets."""
+    bundles = {e.get("Arn", ""): policy_document_bundle(e, key) for e, key in entities}
+    versions = {pol.get("Arn", ""): policy_version_list(pol) for pol in policies}
+    for asset in assets:
+        if asset.asset_type == AssetType.IAM_POLICY and asset.arn in versions:
+            asset.metadata[POLICY_VERSIONS_KEY] = versions[asset.arn]
+        elif asset.arn in bundles and asset.asset_type in (
+            AssetType.IAM_USER,
+            AssetType.IAM_GROUP,
+            AssetType.IAM_ROLE,
+        ):
+            asset.metadata[POLICY_DOCUMENTS_KEY] = bundles[asset.arn]
+
+
 def _federated_trust_relation(statement: dict[str, Any], fed: str) -> dict | None:
     return rel(
         fed,
@@ -130,6 +189,11 @@ class IdentityCollectorsMixin(AWSServiceMixin):
     """Deep IAM collection (global service: runs in the primary region only)."""
 
     _iam_resource_edges: bool = True
+    # Opt-in, default off: keep full policy documents (every version of each
+    # customer-managed policy, inline documents, attachments and boundary)
+    # under new metadata keys for the identity attack-path layer. The default
+    # output stays byte-for-byte what it was.
+    _iam_policy_documents: bool = False
 
     def _grant_relations(self, documents: list[Any]) -> tuple[list[dict], bool]:
         """GRANTS_ACCESS relations for every concrete resource, plus admin flag."""
@@ -229,6 +293,11 @@ class IdentityCollectorsMixin(AWSServiceMixin):
         assets += [self._iam_user_asset(user, group_arns, policy_docs) for user in users]
         assets += [self._iam_role_asset(role, policy_docs) for role in roles]
         assets += self._instance_profile_assets(roles)
+        if self._iam_policy_documents:
+            entities = [(u, "UserPolicyList") for u in users]
+            entities += [(g, "GroupPolicyList") for g in groups]
+            entities += [(r, "RolePolicyList") for r in roles]
+            _attach_policy_documents(assets, entities, policies)
         return assets + oidc_assets
 
     async def _iam_authorization_details(

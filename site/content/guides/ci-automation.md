@@ -6,7 +6,7 @@ description: Run cloudg on a schedule or on every infrastructure change, with sh
 Run cloudg on a schedule or on every infrastructure change, with short-lived cloud credentials, a severity gate that fails the job, SARIF for code scanning, and the reports kept as build artifacts.
 { .lede }
 
-**Commands** `cloudg run`, `cloudg gate`, `cloudg map`, `cloudg ingest` &middot; **CI systems** GitHub Actions, GitLab CI, any shell runner &middot; **Last changed** [v0.8.0](../changelog.md#0.8.0)
+**Commands** `cloudg run`, `cloudg gate`, `cloudg map`, `cloudg ingest` &middot; **CI systems** GitHub Actions, GitLab CI, any shell runner &middot; **Last changed** [v1.0.0](../changelog.md#1.0.0)
 { .page-meta }
 
 There are three useful shapes for cloudg in a pipeline, and most teams end up with two of them:
@@ -71,7 +71,7 @@ jobs:
           role-session-name: cloudg-${{ github.run_id }}
           aws-region: us-east-1
 
-      - uses: morpheuslord/cloudg@v0.8.0
+      - uses: morpheuslord/cloudg@v1.0.0
         with:
           provider: aws
           regions: us-east-1,eu-west-1
@@ -80,7 +80,7 @@ jobs:
           min-assets: "1"
 ```
 
-Pin the action to a release tag, or to the commit SHA behind it. The tag also decides which cloudg gets installed: `@v0.8.0` installs cloudg 0.8.0 from the action's own checkout, so the action and the CLI cannot drift apart. The `version` input installs a release from PyPI instead.
+Pin the action to a release tag, or to the commit SHA behind it. The tag also decides which cloudg gets installed: `@v1.0.0` installs cloudg 1.0.0 from the action's own checkout, so the action and the CLI cannot drift apart. The `version` input installs a release from PyPI instead.
 
 The job fails when the gate fails (status 4), and also when `cloudg run` exits non-zero, for example 3 when no target could be collected. Either way, the SARIF, the summary and the artifact are uploaded first. The [role to create](#create-the-role) is described below.
 
@@ -126,7 +126,7 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - uses: morpheuslord/cloudg@v0.8.0
+      - uses: morpheuslord/cloudg@v1.0.0
         with:
           provider: azure
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
@@ -143,7 +143,7 @@ jobs:
         with:
           workload_identity_provider: projects/123456789/locations/global/workloadIdentityPools/github/providers/github
           service_account: cloudg-audit@my-project.iam.gserviceaccount.com
-      - uses: morpheuslord/cloudg@v0.8.0
+      - uses: morpheuslord/cloudg@v1.0.0
         with:
           provider: gcp
           project-id: my-project
@@ -269,7 +269,7 @@ scanners:
 The workflow from [the GitHub Action](#the-github-action), pointed at the config. An empty `scanners` input leaves the choice to `scanners.enabled`:
 
 ```yaml title=".github/workflows/cloud-posture.yml"
-      - uses: morpheuslord/cloudg@v0.8.0
+      - uses: morpheuslord/cloudg@v1.0.0
         with:
           provider: aws
           config: ci/cloudg.yaml
@@ -313,12 +313,12 @@ jobs:
 
       - name: Scan and aggregate
         run: |
-          pip install "cloudg==0.8.0" checkov
+          pip install "cloudg==1.0.0" checkov
           checkov -d infra --output json > checkov.json || true
           trivy fs --format json --scanners vuln,misconfig,secret --output trivy-fs.json infra
           cloudg ingest --checkov checkov.json --trivy trivy-fs.json -o reports
 
-      - uses: morpheuslord/cloudg@v0.8.0
+      - uses: morpheuslord/cloudg@v1.0.0
         with:
           provider: aws
           findings: reports/findings.json
@@ -352,10 +352,10 @@ cloudg-posture:
     AWS_ID_TOKEN:
       aud: sts.amazonaws.com
   cache:
-    key: cloudg-0.8.0
+    key: cloudg-1.0.0
     paths: [.cache/pip]
   before_script:
-    - pip install "cloudg[aws]==0.8.0" pipx
+    - pip install "cloudg[aws]==1.0.0" pipx
     - pipx install prowler
     - export PATH="$HOME/.local/bin:$PATH"
     - echo "$AWS_ID_TOKEN" > "$CI_PROJECT_DIR/.web-identity-token"
@@ -379,7 +379,7 @@ Jenkins, Azure Pipelines, Buildkite or a cron box all need the same three things
 
 ```bash title="ci/cloudg.sh"
 set -euo pipefail
-pip install "cloudg[aws]==0.8.0"
+pip install "cloudg[aws]==1.0.0"
 pipx install prowler
 
 status=0
@@ -413,7 +413,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "cloudg[aws]==0.8.0"
+      - run: pip install "cloudg[aws]==1.0.0"
       - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::123456789012:role/cloudg-github
@@ -447,7 +447,7 @@ The reports describe your estate in detail: account IDs, ARNs, open ports, IAM g
 
 ## Pinning what the pipeline runs
 
-The examples on this page use tags such as `actions/checkout@v7` and `morpheuslord/cloudg@v0.8.0` so they stay readable. A tag can be moved, though, and a job that holds cloud credentials should run exactly the code you reviewed. Pin each action to the full commit SHA and keep the tag as a comment, which is how cloudg's own workflows are written:
+The examples on this page use tags such as `actions/checkout@v7` and `morpheuslord/cloudg@v1.0.0` so they stay readable. A tag can be moved, though, and a job that holds cloud credentials should run exactly the code you reviewed. Pin each action to the full commit SHA and keep the tag as a comment, which is how cloudg's own workflows are written:
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

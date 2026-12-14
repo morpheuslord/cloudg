@@ -91,8 +91,12 @@ def prowler_check_id(source_finding_id: str | None) -> str:
     Handles both "prowler-<check>-<account>-<region>-<hash>" and
     "prowler-<provider>-<check>-<account>-...". A bare check name (as the
     OCSF ``metadata.event_code`` holds it) is not a finding Id and gives "".
+    So does a value that is not a string, which a malformed report can hold
+    where the Id should be (an object, a list, a number).
     """
-    tokens = (source_finding_id or "").strip().split("-")
+    if not isinstance(source_finding_id, str):
+        return ""
+    tokens = source_finding_id.strip().split("-")
     if len(tokens) < 2 or tokens[0] != "prowler":
         return ""
     rest = tokens[1:]

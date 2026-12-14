@@ -1,0 +1,796 @@
+{
+  "all": {
+    "content": {
+      "findings.csv": {
+        "bom": true,
+        "header": [
+          "id",
+          "severity",
+          "risk_score",
+          "status",
+          "title",
+          "provider",
+          "account_id",
+          "region",
+          "resource_id",
+          "resource_arn",
+          "resource_type",
+          "scanners",
+          "check_id",
+          "compliance_frameworks",
+          "remediation",
+          "detected_at"
+        ],
+        "rows": [
+          {
+            "account_id": "",
+            "check_id": "s3-bucket-no-encryption",
+            "compliance_frameworks": "CIS-AWS;GDPR;HIPAA;ISO-27001;NIST-800-53;PCI-DSS;SOC2",
+            "detected_at": "<timestamp>",
+            "id": "<uuid>",
+            "provider": "",
+            "region": "",
+            "remediation": "Enable encryption",
+            "resource_arn": "arn:aws:s3:::my-bucket",
+            "resource_id": "arn:aws:s3:::my-bucket",
+            "resource_type": "",
+            "risk_score": "9.5",
+            "scanners": "scoutsuite",
+            "severity": "CRITICAL",
+            "status": "open",
+            "title": "[ScoutSuite] s3: Bucket without encryption"
+          },
+          {
+            "account_id": "",
+            "check_id": "CVE-2024-0001",
+            "compliance_frameworks": "CVE",
+            "detected_at": "<timestamp>",
+            "id": "<uuid>",
+            "provider": "",
+            "region": "",
+            "remediation": "Update openssl from 3.1.0 to 3.1.1",
+            "resource_arn": "myrepo/app:latest",
+            "resource_id": "myrepo/app:latest",
+            "resource_type": "",
+            "risk_score": "9.5",
+            "scanners": "trivy",
+            "severity": "CRITICAL",
+            "status": "open",
+            "title": "[Trivy] CVE-2024-0001: openssl (alpine)"
+          },
+          {
+            "account_id": "",
+            "check_id": "s3_bucket_default_encryption",
+            "compliance_frameworks": "CIS;GDPR-AWS;HIPAA-AWS;ISO27001-AWS;MITRE-ATTACK-AWS;NIST-800-53-Revision-5-AWS;NIST-CSF-AWS;PCI-AWS;SOC2-AWS",
+            "detected_at": "<timestamp>",
+            "id": "<uuid>",
+            "provider": "",
+            "region": "",
+            "remediation": "Enable default encryption",
+            "resource_arn": "arn:aws:s3:::my-bucket",
+            "resource_id": "arn:aws:s3:::my-bucket",
+            "resource_type": "",
+            "risk_score": "7.5",
+            "scanners": "prowler",
+            "severity": "HIGH",
+            "status": "open",
+            "title": "S3 bucket default encryption"
+          },
+          {
+            "account_id": "",
+            "check_id": "CKV_AWS_19",
+            "compliance_frameworks": "CIS",
+            "detected_at": "<timestamp>",
+            "id": "<uuid>",
+            "provider": "",
+            "region": "",
+            "remediation": "https://docs.example/ckv-aws-19",
+            "resource_arn": "aws_s3_bucket.data",
+            "resource_id": "aws_s3_bucket.data",
+            "resource_type": "",
+            "risk_score": "7.5",
+            "scanners": "checkov",
+            "severity": "HIGH",
+            "status": "open",
+            "title": "[Checkov/terraform] Ensure S3 bucket has server-side encryption enabled"
+          }
+        ]
+      },
+      "findings.json": {
+        "content": {
+          "assets": [],
+          "compliance": [
+            {
+              "control_id": "CIS-AWS-aggregate",
+              "control_title": "CIS-AWS CIS-AWS-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "CIS-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "GDPR-aggregate",
+              "control_title": "GDPR GDPR-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "GDPR",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "HIPAA-aggregate",
+              "control_title": "HIPAA HIPAA-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "ISO-27001-aggregate",
+              "control_title": "ISO-27001 ISO-27001-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "ISO-27001",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "NIST-800-53-aggregate",
+              "control_title": "NIST-800-53 NIST-800-53-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "PCI-DSS-aggregate",
+              "control_title": "PCI-DSS PCI-DSS-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "PCI-DSS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "SOC2-aggregate",
+              "control_title": "SOC2 SOC2-aggregate",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "SOC2",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "CVE/CVE-2024-0001",
+              "control_title": "CVE CVE/CVE-2024-0001",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "CVE",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "article_32",
+              "control_title": "To obtain the latest version of the official guide, please visit https://gdpr-info.eu/art-32-gdpr/. Taking into account the state of the art, the costs of implementation and the nature, scope, context and purposes of processing as well as the risk of varying likelihood and severity for the rights a…",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "GDPR-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "164_308_a_1_ii_b",
+              "control_title": "Implement security measures sufficient to reduce risks and vulnerabilities to a reasonable and appropriate level to comply with 164.306(a): Ensure the confidentiality, integrity, and availability of all electronic protected health information the covered entity or business associate creates, receiv…",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "164_308_a_4_ii_a",
+              "control_title": "If a health care clearinghouse is part of a larger organization, the clearinghouse must implement policies and procedures that protect the electronic protected health information of the clearinghouse from unauthorized access by the larger organization.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "164_312_a_2_iv",
+              "control_title": "Implement a mechanism to encrypt and decrypt electronic protected health information.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "164_312_c_1",
+              "control_title": "Implement policies and procedures to protect electronic protected health information from improper alteration or destruction.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "164_312_c_2",
+              "control_title": "Implement electronic mechanisms to corroborate that electronic protected health information has not been altered or destroyed in an unauthorized manner.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "164_312_e_2_ii",
+              "control_title": "Implement a mechanism to encrypt electronic protected health information whenever deemed appropriate.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "HIPAA-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "A.8.11",
+              "control_title": "Data masking should be used in accordance with the organisation’s topic-specific policy on access control and other related topic-specific policies, and business requirements, taking applicable legislation into consideration.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "ISO27001-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "A.8.24",
+              "control_title": "Rules for the effective use of cryptography, including cryptographic key management, should be defined and implemented.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "ISO27001-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "T1119",
+              "control_title": "Once established within a system or network, an adversary may use automated techniques for collecting internal data. Methods for performing this technique could include use of a Command and Scripting Interpreter to search for and copy information fitting set criteria such as file type, location, or…",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "MITRE-ATTACK-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "T1530",
+              "control_title": "Adversaries may collect sensitive data from these cloud storage solutions. Providers typically offer security guides to help end users configure systems, though misconfigurations are a common problem.[5][6][7] There have been numerous incidents where cloud storage has been improperly secured, typic…",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "MITRE-ATTACK-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "au_9_3",
+              "control_title": "Implement cryptographic mechanisms to protect the integrity of audit information and audit tools.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "cm_6_a",
+              "control_title": "Establish and document configuration settings for components employed within the system that reflect the most restrictive mode consistent with operational requirements using [Assignment: organization-defined common secure configurations].",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "cm_9_b",
+              "control_title": "Develop, document, and implement a configuration management plan for the system that: b. Establishes a process for identifying configuration items throughout the system development life cycle and for managing the configuration of the configuration items.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "cp_9_d",
+              "control_title": "Protect the confidentiality, integrity, and availability of backup information.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "cp_9_8",
+              "control_title": "Implement cryptographic mechanisms to prevent unauthorized disclosure and modification of [Assignment: organization-defined backup information].",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "pm_11_b",
+              "control_title": "Determine information protection and personally identifiable information processing needs arising from the defined mission and business processes.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "sc_8_3",
+              "control_title": "Implement cryptographic mechanisms to protect message externals unless otherwise protected by [Assignment: organization-defined alternative physical controls].",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "sc_8_4",
+              "control_title": "Implement cryptographic mechanisms to conceal or randomize communication patterns unless otherwise protected by [Assignment: organization-defined alternative physical controls].",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "sc_13_a",
+              "control_title": "Determine the [Assignment: organization-defined cryptographic uses].",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "sc_16_1",
+              "control_title": "Verify the integrity of transmitted security and privacy attributes.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "sc_28_1",
+              "control_title": "Implement cryptographic mechanisms to prevent unauthorized disclosure and modification of the following information at rest on [Assignment: organization-defined system components or media]: [Assignment: organization-defined information].",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "si_19_4",
+              "control_title": "Remove, mask, encrypt, hash, or replace direct identifiers in a dataset.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-800-53-Revision-5-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "ds_1",
+              "control_title": "Data-at-rest is protected.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-CSF-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "ds_3",
+              "control_title": "Assets are formally managed throughout removal, transfers, and disposition.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "NIST-CSF-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "3.5.1.30",
+              "control_title": "Checks if your Amazon S3 bucket either has the Amazon S3 default encryption enabled\n or that the Amazon S3 bucket policy explicitly denies put-object requests without server side encryption that uses AES-256 or AWS Key Management Service",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "PCI-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "8.3.2.48",
+              "control_title": "Checks if your Amazon S3 bucket either has the Amazon S3 default encryption enabled\n or that the Amazon S3 bucket policy explicitly denies put-object requests without server side encryption that uses AES-256 or AWS Key Management Service",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "PCI-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "pi_1_4",
+              "control_title": "The entity implements controls to ensure system outputs are delivered to authorized recipients in the correct format and protected against unauthorized access, modification, theft, destruction, or corruption. This includes output encryption, access controls, and audit trails for output delivery.",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "SOC2-AWS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "CIS/s3_bucket_default_encryption",
+              "control_title": "CIS CIS/s3_bucket_default_encryption",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "CIS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            },
+            {
+              "control_id": "CIS/CKV_AWS_19",
+              "control_title": "CIS CIS/CKV_AWS_19",
+              "finding_ids": [
+                "<uuid>"
+              ],
+              "framework": "CIS",
+              "id": "<uuid>",
+              "resource_arn": null,
+              "status": "FAIL"
+            }
+          ],
+          "edges": [],
+          "findings": [
+            {
+              "compliance_frameworks": [
+                "CIS-AWS",
+                "GDPR",
+                "HIPAA",
+                "ISO-27001",
+                "NIST-800-53",
+                "PCI-DSS",
+                "SOC2"
+              ],
+              "cvss_score": null,
+              "description": "Data at rest should be encrypted",
+              "detected_at": "<timestamp>",
+              "evidence": null,
+              "id": "<uuid>",
+              "is_suppressed": false,
+              "remediation": "Enable encryption",
+              "resource_arn": "arn:aws:s3:::my-bucket",
+              "resource_id": "arn:aws:s3:::my-bucket",
+              "risk_score": 9.5,
+              "severity": "CRITICAL",
+              "source_finding_id": "s3-bucket-no-encryption",
+              "source_tool": "scoutsuite",
+              "title": "[ScoutSuite] s3: Bucket without encryption"
+            },
+            {
+              "compliance_frameworks": [
+                "CVE"
+              ],
+              "cvss_score": null,
+              "description": "A very bad bug",
+              "detected_at": "<timestamp>",
+              "evidence": "Image: myrepo/app:latest, Target: myrepo/app:latest (alpine 3.19), Package: openssl@3.1.0",
+              "id": "<uuid>",
+              "is_suppressed": false,
+              "remediation": "Update openssl from 3.1.0 to 3.1.1",
+              "resource_arn": "myrepo/app:latest",
+              "resource_id": "myrepo/app:latest",
+              "risk_score": 9.5,
+              "severity": "CRITICAL",
+              "source_finding_id": "CVE-2024-0001",
+              "source_tool": "trivy",
+              "title": "[Trivy] CVE-2024-0001: openssl (alpine)"
+            },
+            {
+              "compliance_frameworks": [
+                "CIS",
+                "GDPR-AWS",
+                "HIPAA-AWS",
+                "ISO27001-AWS",
+                "MITRE-ATTACK-AWS",
+                "NIST-800-53-Revision-5-AWS",
+                "NIST-CSF-AWS",
+                "PCI-AWS",
+                "SOC2-AWS"
+              ],
+              "cvss_score": null,
+              "description": "Bucket has no default encryption",
+              "detected_at": "<timestamp>",
+              "evidence": "{}",
+              "id": "<uuid>",
+              "is_suppressed": false,
+              "remediation": "Enable default encryption",
+              "resource_arn": "arn:aws:s3:::my-bucket",
+              "resource_id": "arn:aws:s3:::my-bucket",
+              "risk_score": 7.5,
+              "severity": "HIGH",
+              "source_finding_id": "prowler-aws-s3_bucket_default_encryption-123456789012-eu-west-1-abc",
+              "source_tool": "prowler",
+              "title": "S3 bucket default encryption"
+            },
+            {
+              "compliance_frameworks": [
+                "CIS"
+              ],
+              "cvss_score": null,
+              "description": "Ensure S3 bucket has server-side encryption enabled",
+              "detected_at": "<timestamp>",
+              "evidence": "File: /main.tf, Lines: [1, 10]",
+              "id": "<uuid>",
+              "is_suppressed": false,
+              "remediation": "https://docs.example/ckv-aws-19",
+              "resource_arn": "aws_s3_bucket.data",
+              "resource_id": "aws_s3_bucket.data",
+              "risk_score": 7.5,
+              "severity": "HIGH",
+              "source_finding_id": "CKV_AWS_19",
+              "source_tool": "checkov",
+              "title": "[Checkov/terraform] Ensure S3 bucket has server-side encryption enabled"
+            }
+          ],
+          "graph": {
+            "links": [],
+            "nodes": []
+          },
+          "metadata": {
+            "account_id": null,
+            "completed_at": "<timestamp>",
+            "provider": null,
+            "region": null,
+            "scan_id": "<uuid>",
+            "started_at": "<timestamp>"
+          },
+          "schema_version": "1.0",
+          "summary": {
+            "compliance_frameworks": [
+              "CIS",
+              "CIS-AWS",
+              "CVE",
+              "GDPR",
+              "GDPR-AWS",
+              "HIPAA",
+              "HIPAA-AWS",
+              "ISO-27001",
+              "ISO27001-AWS",
+              "MITRE-ATTACK-AWS",
+              "NIST-800-53",
+              "NIST-800-53-Revision-5-AWS",
+              "NIST-CSF-AWS",
+              "PCI-AWS",
+              "PCI-DSS",
+              "SOC2",
+              "SOC2-AWS"
+            ],
+            "severity_breakdown": {
+              "CRITICAL": 2,
+              "HIGH": 2
+            },
+            "total_assets": 0,
+            "total_edges": 0,
+            "total_findings": 4
+          }
+        },
+        "key_order": [
+          "schema_version",
+          "metadata",
+          "summary",
+          "assets",
+          "findings",
+          "compliance",
+          "edges",
+          "graph"
+        ]
+      },
+      "raw-findings.json": {
+        "content": [
+          {
+            "compliance_frameworks": [
+              "CIS",
+              "GDPR-AWS",
+              "HIPAA-AWS",
+              "ISO27001-AWS",
+              "MITRE-ATTACK-AWS",
+              "NIST-800-53-Revision-5-AWS",
+              "NIST-CSF-AWS",
+              "PCI-AWS",
+              "SOC2-AWS"
+            ],
+            "cvss_score": null,
+            "description": "Bucket has no default encryption",
+            "detected_at": "<timestamp>",
+            "evidence": "{}",
+            "id": "<uuid>",
+            "is_suppressed": false,
+            "remediation": "Enable default encryption",
+            "resource_arn": "arn:aws:s3:::my-bucket",
+            "resource_id": "arn:aws:s3:::my-bucket",
+            "risk_score": 7.5,
+            "severity": "HIGH",
+            "source_finding_id": "prowler-aws-s3_bucket_default_encryption-123456789012-eu-west-1-abc",
+            "source_tool": "prowler",
+            "title": "S3 bucket default encryption"
+          },
+          {
+            "compliance_frameworks": [
+              "CIS-AWS",
+              "GDPR",
+              "HIPAA",
+              "ISO-27001",
+              "NIST-800-53",
+              "PCI-DSS",
+              "SOC2"
+            ],
+            "cvss_score": null,
+            "description": "Data at rest should be encrypted",
+            "detected_at": "<timestamp>",
+            "evidence": null,
+            "id": "<uuid>",
+            "is_suppressed": false,
+            "remediation": "Enable encryption",
+            "resource_arn": "arn:aws:s3:::my-bucket",
+            "resource_id": "arn:aws:s3:::my-bucket",
+            "risk_score": 9.5,
+            "severity": "CRITICAL",
+            "source_finding_id": "s3-bucket-no-encryption",
+            "source_tool": "scoutsuite",
+            "title": "[ScoutSuite] s3: Bucket without encryption"
+          },
+          {
+            "compliance_frameworks": [
+              "CIS"
+            ],
+            "cvss_score": null,
+            "description": "Ensure S3 bucket has server-side encryption enabled",
+            "detected_at": "<timestamp>",
+            "evidence": "File: /main.tf, Lines: [1, 10]",
+            "id": "<uuid>",
+            "is_suppressed": false,
+            "remediation": "https://docs.example/ckv-aws-19",
+            "resource_arn": "aws_s3_bucket.data",
+            "resource_id": "aws_s3_bucket.data",
+            "risk_score": 7.5,
+            "severity": "HIGH",
+            "source_finding_id": "CKV_AWS_19",
+            "source_tool": "checkov",
+            "title": "[Checkov/terraform] Ensure S3 bucket has server-side encryption enabled"
+          },
+          {
+            "compliance_frameworks": [
+              "CVE"
+            ],
+            "cvss_score": null,
+            "description": "A very bad bug",
+            "detected_at": "<timestamp>",
+            "evidence": "Image: myrepo/app:latest, Target: myrepo/app:latest (alpine 3.19), Package: openssl@3.1.0",
+            "id": "<uuid>",
+            "is_suppressed": false,
+            "remediation": "Update openssl from 3.1.0 to 3.1.1",
+            "resource_arn": "myrepo/app:latest",
+            "resource_id": "myrepo/app:latest",
+            "risk_score": 9.5,
+            "severity": "CRITICAL",
+            "source_finding_id": "CVE-2024-0001",
+            "source_tool": "trivy",
+            "title": "[Trivy] CVE-2024-0001: openssl (alpine)"
+          }
+        ]
+      },
+      "report.html": {
+        "present": true,
+        "starts_with": "<!doctype"
+      }
+    },
+    "exit_code": 0,
+    "files": [
+      "findings.csv",
+      "findings.json",
+      "raw-findings.json",
+      "report.html"
+    ]
+  },
+  "csv": {
+    "exit_code": 0,
+    "files": [
+      "findings.csv",
+      "raw-findings.json"
+    ]
+  },
+  "html": {
+    "exit_code": 0,
+    "files": [
+      "raw-findings.json",
+      "report.html"
+    ]
+  },
+  "json": {
+    "exit_code": 0,
+    "files": [
+      "findings.json",
+      "raw-findings.json"
+    ]
+  }
+}

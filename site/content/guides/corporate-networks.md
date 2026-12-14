@@ -6,7 +6,7 @@ description: Running cloudg behind an HTTP proxy or a TLS-inspecting proxy. Whic
 cloudg works on your laptop at home and fails at the office with `CERTIFICATE_VERIFY_FAILED`. The office network is the difference: an HTTP proxy, and often a proxy that opens TLS and re-signs it with the company's own CA.
 { .lede }
 
-**Image** `ghcr.io/morpheuslord/cloudg:0.8.0` &middot; **cloudg settings** none, everything comes from the environment &middot; **Checked against** botocore 1.40, requests 2.34, azure-core 1.41, grpcio 1.84, Trivy 0.77, Checkov 3.4, Prowler 5.x
+**Image** `ghcr.io/morpheuslord/cloudg:1.0.0` &middot; **cloudg settings** none, everything comes from the environment &middot; **Checked against** botocore 1.40, requests 2.34, azure-core 1.41, grpcio 1.84, Trivy 0.77, Checkov 3.4, Prowler 5.x
 { .page-meta }
 
 cloudg has no proxy or TLS options of its own: there is no `proxy`, `verify` or `ca_bundle` key in `config.yaml`. It also makes very few HTTP calls itself. Each cloud SDK, each scanner, and the small amount of plain `urllib` code in cloudg reads its own environment variables, and they do not all read the same ones. Getting one of them right and missing another is the usual reason a run collects AWS fine and then fails on GCP, or maps Azure resources and then loses every Entra ID listing.
@@ -74,7 +74,7 @@ Then append it to a full public bundle. The image's own bundle is a good base be
 
 ```bash
 mkdir -p corp-ca
-docker run --rm --entrypoint cat ghcr.io/morpheuslord/cloudg:0.8.0 \
+docker run --rm --entrypoint cat ghcr.io/morpheuslord/cloudg:1.0.0 \
   /etc/ssl/certs/ca-certificates.crt > corp-ca/ca-bundle.pem
 cat corp-root.pem >> corp-ca/ca-bundle.pem
 grep -c 'BEGIN CERTIFICATE' corp-ca/ca-bundle.pem    # one more than before
@@ -104,7 +104,7 @@ docker run --rm \
   -e BC_CA_BUNDLE="$BUNDLE" \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
   -v "$PWD/reports:/app/reports" \
-  ghcr.io/morpheuslord/cloudg:0.8.0 run -p aws --regions us-east-1
+  ghcr.io/morpheuslord/cloudg:1.0.0 run -p aws --regions us-east-1
 ```
 
 Credentials are mounted the same way as on the [Docker page](docker.md#credentials). For a proxy that wants a login, put it in the URL (`http://user:password@proxy.corp.example:8080`) and pass the variable with a bare `-e HTTPS_PROXY` so the password stays out of your shell history and `ps` output.
@@ -116,7 +116,7 @@ On a host install, export the same variables in the shell or the CI job before r
 When every run needs the same CA, build it in once. The base image runs as the non-root user `cloudg`, so switch to root for `update-ca-certificates` and back afterwards:
 
 ```dockerfile title="Dockerfile"
-FROM ghcr.io/morpheuslord/cloudg:0.8.0
+FROM ghcr.io/morpheuslord/cloudg:1.0.0
 
 USER root
 # update-ca-certificates only picks up PEM files ending in .crt
@@ -134,7 +134,7 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
 ```
 
 ```bash
-docker build -t cloudg-corp:0.8.0 .
+docker build -t cloudg-corp:1.0.0 .
 ```
 
 The `ENV` block is not optional. `update-ca-certificates` rewrites `/etc/ssl/certs/ca-certificates.crt`, which `urllib` and Trivy read anyway, but botocore, requests, gRPC and httplib2 keep using their bundled roots until the variables point them elsewhere. Leave the proxy variables out of the image and pass them at run time; they tend to differ between offices and CI runners.
@@ -161,7 +161,7 @@ Each check runs inside the image with the same mounts and variables as the real 
 
     ```bash
     docker run --rm <the -v and -e flags from above> \
-      --entrypoint python ghcr.io/morpheuslord/cloudg:0.8.0 -c '
+      --entrypoint python ghcr.io/morpheuslord/cloudg:1.0.0 -c '
     import boto3
     from botocore import UNSIGNED
     from botocore.config import Config
@@ -178,7 +178,7 @@ Each check runs inside the image with the same mounts and variables as the real 
 
     ```bash
     docker run --rm <the -v and -e flags from above> \
-      --entrypoint python ghcr.io/morpheuslord/cloudg:0.8.0 -c '
+      --entrypoint python ghcr.io/morpheuslord/cloudg:1.0.0 -c '
     import requests, urllib.request
     requests.get("https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration", timeout=15)
     print("Entra ID token endpoint: ok")
@@ -192,7 +192,7 @@ Each check runs inside the image with the same mounts and variables as the real 
 
     ```bash
     docker run --rm <the -v and -e flags from above> \
-      --entrypoint python ghcr.io/morpheuslord/cloudg:0.8.0 -c '
+      --entrypoint python ghcr.io/morpheuslord/cloudg:1.0.0 -c '
     from google.auth.credentials import AnonymousCredentials
     from google.cloud import asset_v1
     client = asset_v1.AssetServiceClient(credentials=AnonymousCredentials())

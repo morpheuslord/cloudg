@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from cloudg.config_analysis import AnalysisConfig
 from cloudg.config_keys import _warn_unknown_keys_deep
 from cloudg.config_ratelimit import (
     ProviderRateLimitConfig,
@@ -18,6 +19,7 @@ from cloudg.config_ratelimit import (
 __all__ = [
     "AWSConfig",
     "AWSOrganizationConfig",
+    "AnalysisConfig",
     "AzureConfig",
     "CloudGConfig",
     "GCPConfig",
@@ -122,6 +124,18 @@ class AWSConfig(BaseModel):
     max_retries: int = Field(default=10, ge=1, le=30)
     retry_mode: str = Field(default="adaptive", pattern="^(legacy|standard|adaptive)$")
     organization: AWSOrganizationConfig = Field(default_factory=AWSOrganizationConfig)
+    extended_network_edges: bool = Field(
+        default=False,
+        description="Also emit IPv6, security-group-reference and prefix-list rule edges, "
+        "NACL allow-rule edges and route state (adds exposure findings; off keeps today's edges)",
+    )
+    iam_policy_documents: bool = Field(
+        default=False,
+        description="cloudg map: also keep every IAM principal's inline policy documents, "
+        "attached policy ARNs and permissions boundary, and every version of each "
+        "customer-managed policy, under new metadata keys, so the identity analysis can "
+        "evaluate permissions (off keeps the IAM assets as they are)",
+    )
 
 
 class AzureConfig(BaseModel):
@@ -534,6 +548,10 @@ class CloudGConfig(BaseModel):
     ratelimit: RateLimitConfig = Field(
         default_factory=RateLimitConfig,
         description="Throttling resilience: rate limits, retries, circuit breakers, live-run guard",
+    )
+    analysis: AnalysisConfig = Field(
+        default_factory=AnalysisConfig,
+        description="Opt-in identity, attack-path and port analyses (off by default)",
     )
     log_file: str | None = None
     log_format: Literal["text", "json"] = Field(

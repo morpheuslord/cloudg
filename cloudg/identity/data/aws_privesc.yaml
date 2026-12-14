@@ -1,0 +1,1579 @@
+# AWS IAM privilege-escalation primitives used by cloudg.identity.aws_privesc.
+#
+# NOTICE: entries whose `source` is "pathfinding.cloud" are derived from
+# Datadog's pathfinding.cloud catalogue (https://github.com/DataDog/pathfinding.cloud,
+# data/paths/aws/*/*.yaml at commit 800027a2bd620d489dd140d6933fa6df2bea83a4),
+# Copyright 2025-Present Datadog, Inc., licensed under the Apache License 2.0
+# (https://www.apache.org/licenses/LICENSE-2.0). The id, name, required
+# permissions and trusted service of each path were taken from it; the
+# resource bindings, categories and confidence below are cloudg's own. The
+# remaining entries (ids starting "cloudg-") come from the cited sources.
+#
+# Schema (one entry per primitive):
+#   id, name, source, source_url  - catalogue id and where it is documented
+#   category     - self | principal | principal-modify | assume | new-passrole | existing
+#   edge_kind    - an IdentityEdgeKind value
+#   requires     - list of {action, resource, context}; resource is one of
+#                  any (default), self, own_group, attached_policy, target,
+#                  target_policy, passed_role; context holds condition keys
+#                  whose value is known for this request
+#   principal_types - user / role that may use it (default: both)
+#   target_type  - user | role | group (principal, principal-modify)
+#   via          - primitive ids that let the actor act as the target (principal-modify)
+#   trusts       - service principals the passed role must trust (new-passrole)
+#   targets      - ARN globs of the existing workloads it applies to (existing)
+#   needs        - instance_profile | boundary | policy_versions
+#   confidence   - "conditional" when it holds only if runtime state allows
+#   preconditions - what must be true for it to work
+#   yields       - what the actor ends up with
+version: 1
+primitives:
+- id: apprunner-001
+  name: iam:PassRole + apprunner:CreateService
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/apprunner-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - tasks.apprunner.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+  - action: apprunner:CreateService
+  yields: Runs code as a passed role that trusts tasks.apprunner.amazonaws.com
+- id: apprunner-002
+  name: apprunner:UpdateService
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/apprunner-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:apprunner:*:*:service/*
+  requires:
+  - action: apprunner:UpdateService
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: batch-001
+  name: iam:PassRole + batch:RegisterJobDefinition + batch:SubmitJob
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/batch-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  - batch.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: batch:RegisterJobDefinition
+  - action: batch:SubmitJob
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com, batch.amazonaws.com
+- id: batch-002
+  name: batch:SubmitJob
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/batch-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:batch:*:*:job-definition/*
+  requires:
+  - action: batch:SubmitJob
+  yields: Runs code as the role of an existing workload
+  confidence: conditional
+  preconditions:
+  - A job queue the actor can submit to exists
+- id: batch-003
+  name: iam:PassRole + batch:CreateComputeEnvironment + batch:CreateJobQueue + batch:RegisterJobDefinition
+    + batch:SubmitJob
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/batch-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: batch:CreateComputeEnvironment
+  - action: batch:CreateJobQueue
+  - action: batch:RegisterJobDefinition
+  - action: batch:SubmitJob
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: bedrock-001
+  name: iam:PassRole + bedrock-agentcore:CreateCodeInterpreter + bedrock-agentcore:StartCodeInterpreterSession
+    + bedrock-agentcore:InvokeCodeInterpreter
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - bedrock-agentcore.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: bedrock-agentcore.amazonaws.com
+  - action: bedrock-agentcore:CreateCodeInterpreter
+  - action: bedrock-agentcore:StartCodeInterpreterSession
+  - action: bedrock-agentcore:InvokeCodeInterpreter
+  yields: Runs code as a passed role that trusts bedrock-agentcore.amazonaws.com
+- id: bedrock-002
+  name: bedrock-agentcore:StartCodeInterpreterSession + bedrock-agentcore:InvokeCodeInterpreter
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:bedrock-agentcore:*:*:code-interpreter*
+  requires:
+  - action: bedrock-agentcore:StartCodeInterpreterSession
+    resource: target
+  - action: bedrock-agentcore:InvokeCodeInterpreter
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: bedrock-003
+  name: iam:PassRole + bedrock-agentcore:CreateAgentRuntime + bedrock-agentcore:CreateAgentRuntimeEndpoint
+    + bedrock-agentcore:CreateWorkloadIdentity + bedrock-agentcore:InvokeAgentRuntimeCommand
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - bedrock-agentcore.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: bedrock-agentcore.amazonaws.com
+  - action: bedrock-agentcore:CreateAgentRuntime
+  - action: bedrock-agentcore:CreateAgentRuntimeEndpoint
+  - action: bedrock-agentcore:CreateWorkloadIdentity
+  - action: bedrock-agentcore:InvokeAgentRuntimeCommand
+  yields: Runs code as a passed role that trusts bedrock-agentcore.amazonaws.com
+- id: bedrock-004
+  name: bedrock-agentcore:InvokeAgentRuntimeCommand
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-004
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:bedrock-agentcore:*:*:runtime/*
+  requires:
+  - action: bedrock-agentcore:InvokeAgentRuntimeCommand
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: bedrock-005
+  name: iam:PassRole + bedrock-agentcore:CreateHarness + bedrock-agentcore:CreateAgentRuntime + bedrock-agentcore:CreateAgentRuntimeEndpoint
+    + bedrock-agentcore:CreateWorkloadIdentity + bedrock-agentcore:GetAgentRuntime + bedrock-agentcore:GetHarness
+    + bedrock-agentcore:InvokeAgentRuntimeCommand
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-005
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - bedrock-agentcore.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: bedrock-agentcore.amazonaws.com
+  - action: bedrock-agentcore:CreateHarness
+  - action: bedrock-agentcore:CreateAgentRuntime
+  - action: bedrock-agentcore:CreateAgentRuntimeEndpoint
+  - action: bedrock-agentcore:CreateWorkloadIdentity
+  - action: bedrock-agentcore:GetAgentRuntime
+  - action: bedrock-agentcore:GetHarness
+  - action: bedrock-agentcore:InvokeAgentRuntimeCommand
+  yields: Runs code as a passed role that trusts bedrock-agentcore.amazonaws.com
+- id: bedrock-006
+  name: iam:PassRole + bedrock-agentcore:CreateBrowser + bedrock-agentcore:StartBrowserSession + bedrock-agentcore:ConnectBrowserAutomationStream
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-006
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - bedrock-agentcore.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: bedrock-agentcore.amazonaws.com
+  - action: bedrock-agentcore:CreateBrowser
+  - action: bedrock-agentcore:StartBrowserSession
+  - action: bedrock-agentcore:ConnectBrowserAutomationStream
+  yields: Runs code as a passed role that trusts bedrock-agentcore.amazonaws.com
+- id: bedrock-007
+  name: bedrock-agentcore:StartBrowserSession + bedrock-agentcore:ConnectBrowserAutomationStream
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-007
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:bedrock-agentcore:*:*:browser*
+  requires:
+  - action: bedrock-agentcore:StartBrowserSession
+    resource: target
+  - action: bedrock-agentcore:ConnectBrowserAutomationStream
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: bedrock-008
+  name: bedrock-agentcore:InvokeAgentRuntimeCommandShell
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/bedrock-008
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:bedrock-agentcore:*:*:runtime/*
+  requires:
+  - action: bedrock-agentcore:InvokeAgentRuntimeCommandShell
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: braket-001
+  name: iam:PassRole + braket:CreateJob
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/braket-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - braket.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: braket.amazonaws.com
+  - action: braket:CreateJob
+  yields: Runs code as a passed role that trusts braket.amazonaws.com
+- id: cloudformation-001
+  name: iam:PassRole + cloudformation:CreateStack
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/cloudformation-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - cloudformation.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: cloudformation.amazonaws.com
+  - action: cloudformation:CreateStack
+  yields: Runs code as a passed role that trusts cloudformation.amazonaws.com
+- id: cloudformation-002
+  name: cloudformation:UpdateStack
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/cloudformation-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:cloudformation:*:*:stack/*
+  requires:
+  - action: cloudformation:UpdateStack
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: cloudformation-003
+  name: iam:PassRole + cloudformation:CreateStackSet + cloudformation:CreateStackInstances
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/cloudformation-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - cloudformation.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: cloudformation.amazonaws.com
+  - action: cloudformation:CreateStackSet
+  - action: cloudformation:CreateStackInstances
+  yields: Runs code as a passed role that trusts cloudformation.amazonaws.com
+- id: cloudformation-004
+  name: iam:PassRole + cloudformation:UpdateStackSet
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/cloudformation-004
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - cloudformation.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: cloudformation.amazonaws.com
+  - action: cloudformation:UpdateStackSet
+  yields: Runs code as a passed role that trusts cloudformation.amazonaws.com
+  confidence: conditional
+  preconditions:
+  - A StackSet with deployed stack instances exists
+- id: cloudformation-005
+  name: cloudformation:CreateChangeSet + cloudformation:ExecuteChangeSet
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/cloudformation-005
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:cloudformation:*:*:stack/*
+  requires:
+  - action: cloudformation:CreateChangeSet
+    resource: target
+  - action: cloudformation:ExecuteChangeSet
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: cloudg-autoscaling-001
+  name: iam:PassRole + autoscaling:CreateLaunchConfiguration + autoscaling:CreateAutoScalingGroup
+  source: Hacking the Cloud
+  source_url: https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ec2.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ec2.amazonaws.com
+  - action: autoscaling:CreateLaunchConfiguration
+  - action: autoscaling:CreateAutoScalingGroup
+  needs:
+  - instance_profile
+  yields: Launches instances that run as a passed instance-profile role
+- id: cloudg-autoscaling-002
+  name: iam:PassRole + ec2:CreateLaunchTemplate + autoscaling:CreateAutoScalingGroup
+  source: PMapper
+  source_url: https://github.com/nccgroup/PMapper
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ec2.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ec2.amazonaws.com
+  - action: ec2:CreateLaunchTemplate
+  - action: autoscaling:CreateAutoScalingGroup
+  needs:
+  - instance_profile
+  yields: Launches instances that run as a passed instance-profile role
+- id: cloudg-codebuild-001
+  name: codebuild:UpdateProject + codebuild:StartBuild
+  source: PMapper
+  source_url: https://github.com/nccgroup/PMapper
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:codebuild:*:*:project/*
+  requires:
+  - action: codebuild:UpdateProject
+    resource: target
+  - action: codebuild:StartBuild
+    resource: target
+  yields: Rewrites an existing project's buildspec and runs it as the project's service role
+- id: cloudg-iam-001
+  name: iam:SetDefaultPolicyVersion
+  source: Rhino Security Labs
+  source_url: https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  - role
+  requires:
+  - action: iam:SetDefaultPolicyVersion
+    resource: attached_policy
+  needs:
+  - policy_versions
+  yields: Switches an attached policy to an older, broader version
+- id: cloudg-iam-002
+  name: iam:DeleteRolePermissionsBoundary
+  source: Hacking the Cloud
+  source_url: https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - role
+  requires:
+  - action: iam:DeleteRolePermissionsBoundary
+    resource: self
+  needs:
+  - boundary
+  yields: Removes its own permissions boundary, so its identity policies take full effect
+- id: cloudg-iam-003
+  name: iam:DeleteUserPermissionsBoundary
+  source: Hacking the Cloud
+  source_url: https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  requires:
+  - action: iam:DeleteUserPermissionsBoundary
+    resource: self
+  needs:
+  - boundary
+  yields: Removes its own permissions boundary, so its identity policies take full effect
+- id: cloudg-iam-004
+  name: iam:PutRolePermissionsBoundary
+  source: Hacking the Cloud
+  source_url: https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - role
+  requires:
+  - action: iam:PutRolePermissionsBoundary
+    resource: self
+  needs:
+  - boundary
+  yields: Replaces its own permissions boundary with a broader policy
+- id: cloudg-iam-005
+  name: iam:PutUserPermissionsBoundary
+  source: Hacking the Cloud
+  source_url: https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  requires:
+  - action: iam:PutUserPermissionsBoundary
+    resource: self
+  needs:
+  - boundary
+  yields: Replaces its own permissions boundary with a broader policy
+- id: cloudg-iam-006
+  name: iam:CreateRole + iam:PutRolePolicy
+  source: PMapper
+  source_url: https://github.com/nccgroup/PMapper
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  - role
+  requires:
+  - action: iam:CreateRole
+  - action: iam:PutRolePolicy
+  confidence: conditional
+  preconditions:
+  - Both actions are allowed on the same new role name
+  yields: Creates a new role that trusts itself and gives it administrator rights
+- id: cloudg-iam-007
+  name: iam:CreateRole + iam:AttachRolePolicy
+  source: PMapper
+  source_url: https://github.com/nccgroup/PMapper
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  - role
+  requires:
+  - action: iam:CreateRole
+  - action: iam:AttachRolePolicy
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  confidence: conditional
+  preconditions:
+  - Both actions are allowed on the same new role name
+  yields: Creates a new role that trusts itself and attaches AdministratorAccess
+- id: cloudg-iam-008
+  name: iam:CreateUser + iam:PutUserPolicy + iam:CreateAccessKey
+  source: Hacking the Cloud
+  source_url: https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  - role
+  requires:
+  - action: iam:CreateUser
+  - action: iam:PutUserPolicy
+  - action: iam:CreateAccessKey
+  confidence: conditional
+  preconditions:
+  - All actions are allowed on the same new user name
+  yields: Creates a new administrator user with access keys
+- id: cloudg-lambda-001
+  name: lambda:UpdateFunctionConfiguration
+  source: Rhino Security Labs
+  source_url: https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation-part-2/
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:lambda:*:*:function:*
+  requires:
+  - action: lambda:UpdateFunctionConfiguration
+    resource: target
+  confidence: conditional
+  preconditions:
+  - A layer or handler the actor controls can be attached
+  yields: Runs code as the function's execution role (malicious layer or handler)
+- id: codebuild-001
+  name: iam:PassRole + codebuild:CreateProject + codebuild:StartBuild
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/codebuild-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - codebuild.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: codebuild.amazonaws.com
+  - action: codebuild:CreateProject
+  - action: codebuild:StartBuild
+  yields: Runs code as a passed role that trusts codebuild.amazonaws.com
+- id: codebuild-002
+  name: codebuild:StartBuild
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/codebuild-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:codebuild:*:*:project/*
+  requires:
+  - action: codebuild:StartBuild
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: codebuild-003
+  name: codebuild:StartBuildBatch
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/codebuild-003
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:codebuild:*:*:project/*
+  requires:
+  - action: codebuild:StartBuildBatch
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: codebuild-004
+  name: iam:PassRole + codebuild:CreateProject + codebuild:StartBuildBatch
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/codebuild-004
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - codebuild.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: codebuild.amazonaws.com
+  - action: codebuild:CreateProject
+  - action: codebuild:StartBuildBatch
+  yields: Runs code as a passed role that trusts codebuild.amazonaws.com
+- id: cognitoidentity-001
+  name: iam:PassRole + cognito-identity:SetIdentityPoolRoles
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/cognitoidentity-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - cognito-identity.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+  - action: cognito-identity:SetIdentityPoolRoles
+  yields: Runs code as a passed role that trusts cognito-identity.amazonaws.com
+  confidence: conditional
+  preconditions:
+  - An identity pool with unauthenticated access exists
+- id: datapipeline-001
+  name: iam:PassRole + datapipeline:CreatePipeline + datapipeline:PutPipelineDefinition + datapipeline:ActivatePipeline
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/datapipeline-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - datapipeline.amazonaws.com
+  - elasticmapreduce.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: datapipeline.amazonaws.com
+  - action: datapipeline:CreatePipeline
+  - action: datapipeline:PutPipelineDefinition
+  - action: datapipeline:ActivatePipeline
+  yields: Runs code as a passed role that trusts datapipeline.amazonaws.com, elasticmapreduce.amazonaws.com
+- id: ec2-001
+  name: iam:PassRole + ec2:RunInstances
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ec2-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ec2.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ec2.amazonaws.com
+  - action: ec2:RunInstances
+  yields: Runs code as a passed role that trusts ec2.amazonaws.com
+  needs:
+  - instance_profile
+- id: ec2-002
+  name: ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ec2-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets: &id001
+  - arn:aws*:ec2:*:*:instance/*
+  requires:
+  - action: ec2:ModifyInstanceAttribute
+    resource: target
+  - action: ec2:StopInstances
+    resource: target
+  - action: ec2:StartInstances
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: ec2-003
+  name: iam:PassRole + ec2:RequestSpotInstances
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ec2-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ec2.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ec2.amazonaws.com
+  - action: ec2:RequestSpotInstances
+  yields: Runs code as a passed role that trusts ec2.amazonaws.com
+  needs:
+  - instance_profile
+- id: ec2-005
+  name: ec2:CreateLaunchTemplateVersion + ec2:ModifyLaunchTemplate
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ec2-005
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:ec2:*:*:launch-template/*
+  requires:
+  - action: ec2:CreateLaunchTemplateVersion
+    resource: target
+  - action: ec2:ModifyLaunchTemplate
+    resource: target
+  yields: Runs code as the role of an existing workload
+  confidence: conditional
+  preconditions:
+  - Something launches instances from the template (or the actor can)
+- id: ec2instanceconnect-003
+  name: ec2-instance-connect:SendSSHPublicKey
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ec2instanceconnect-003
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets: *id001
+  requires:
+  - action: ec2-instance-connect:SendSSHPublicKey
+    resource: target
+  - action: ec2:DescribeInstances
+  yields: Runs code as the role of an existing workload
+  confidence: conditional
+  preconditions:
+  - The instance runs EC2 Instance Connect and is reachable over SSH
+- id: ecs-001
+  name: iam:PassRole + ecs:CreateCluster + ecs:RegisterTaskDefinition + ecs:CreateService
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:CreateCluster
+  - action: ecs:RegisterTaskDefinition
+  - action: ecs:CreateService
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: ecs-002
+  name: iam:PassRole + ecs:CreateCluster + ecs:RegisterTaskDefinition + ecs:RunTask
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-002
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:CreateCluster
+  - action: ecs:RegisterTaskDefinition
+  - action: ecs:RunTask
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: ecs-003
+  name: iam:PassRole + ecs:RegisterTaskDefinition + ecs:CreateService
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:RegisterTaskDefinition
+  - action: ecs:CreateService
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: ecs-004
+  name: iam:PassRole + ecs:RegisterTaskDefinition + ecs:RunTask
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-004
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:RegisterTaskDefinition
+  - action: ecs:RunTask
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: ecs-005
+  name: iam:PassRole + ecs:RegisterTaskDefinition + ecs:StartTask
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-005
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:RegisterTaskDefinition
+  - action: ecs:StartTask
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: ecs-006
+  name: ecs:ExecuteCommand + ecs:DescribeTasks
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-006
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:ecs:*:*:task-definition/*
+  - arn:aws*:ecs:*:*:task/*
+  - arn:aws*:ecs:*:*:service/*
+  requires:
+  - action: ecs:ExecuteCommand
+  - action: ecs:DescribeTasks
+  yields: Runs code as the role of an existing workload
+  confidence: conditional
+  preconditions:
+  - ECS Exec (enableExecuteCommand) is turned on for the running task
+- id: ecs-007
+  name: iam:PassRole + ecs:StartTask + ecs:RegisterContainerInstance
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-007
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:RegisterContainerInstance
+  - action: ecs:StartTask
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+  confidence: conditional
+  preconditions:
+  - Code execution on an EC2 instance whose role holds these permissions
+- id: ecs-008
+  name: iam:PassRole + ecs:RunTask
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-008
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:RunTask
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: ecs-009
+  name: iam:PassRole + ecs:StartTask
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ecs-009
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ecs-tasks.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ecs-tasks.amazonaws.com
+  - action: ecs:StartTask
+  yields: Runs code as a passed role that trusts ecs-tasks.amazonaws.com
+- id: emr-001
+  name: iam:PassRole + elasticmapreduce:RunJobFlow
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/emr-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ec2.amazonaws.com
+  - elasticmapreduce.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ec2.amazonaws.com
+  - action: elasticmapreduce:RunJobFlow
+  yields: Runs code as a passed role that trusts ec2.amazonaws.com, elasticmapreduce.amazonaws.com
+- id: emrserverless-001
+  name: iam:PassRole + emr-serverless:CreateApplication + emr-serverless:StartJobRun
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/emrserverless-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - emr-serverless.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: emr-serverless.amazonaws.com
+  - action: emr-serverless:CreateApplication
+  - action: emr-serverless:StartJobRun
+  yields: Runs code as a passed role that trusts emr-serverless.amazonaws.com
+- id: gamelift-001
+  name: iam:PassRole + gamelift:CreateBuild + gamelift:CreateFleet
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/gamelift-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - gamelift.amazonaws.com
+  - ec2.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+  - action: gamelift:CreateBuild
+  - action: gamelift:CreateFleet
+  - action: gamelift:RequestUploadCredentials
+  yields: Runs code as a passed role that trusts gamelift.amazonaws.com, ec2.amazonaws.com
+- id: glue-001
+  name: iam:PassRole + glue:CreateDevEndpoint
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - glue.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: glue.amazonaws.com
+  - action: glue:CreateDevEndpoint
+  yields: Runs code as a passed role that trusts glue.amazonaws.com
+- id: glue-002
+  name: glue:UpdateDevEndpoint
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:glue:*:*:devEndpoint/*
+  requires:
+  - action: glue:UpdateDevEndpoint
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: glue-003
+  name: iam:PassRole + glue:CreateJob + glue:StartJobRun
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - glue.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: glue.amazonaws.com
+  - action: glue:CreateJob
+  - action: glue:StartJobRun
+  yields: Runs code as a passed role that trusts glue.amazonaws.com
+- id: glue-004
+  name: iam:PassRole + glue:CreateJob + glue:CreateTrigger
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-004
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - glue.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: glue.amazonaws.com
+  - action: glue:CreateJob
+  - action: glue:CreateTrigger
+  yields: Runs code as a passed role that trusts glue.amazonaws.com
+- id: glue-005
+  name: iam:PassRole + glue:UpdateJob + glue:StartJobRun
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-005
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - glue.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: glue.amazonaws.com
+  - action: glue:UpdateJob
+  - action: glue:StartJobRun
+  yields: Runs code as a passed role that trusts glue.amazonaws.com
+- id: glue-006
+  name: iam:PassRole + glue:UpdateJob + glue:CreateTrigger
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-006
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - glue.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: glue.amazonaws.com
+  - action: glue:UpdateJob
+  - action: glue:CreateTrigger
+  yields: Runs code as a passed role that trusts glue.amazonaws.com
+- id: glue-007
+  name: iam:PassRole + glue:CreateSession + glue:RunStatement
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/glue-007
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - glue.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: glue.amazonaws.com
+  - action: glue:CreateSession
+  - action: glue:RunStatement
+  yields: Runs code as a passed role that trusts glue.amazonaws.com
+- id: iam-001
+  name: iam:CreatePolicyVersion
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-001
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  - role
+  requires:
+  - action: iam:CreatePolicyVersion
+    resource: attached_policy
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-002
+  name: iam:CreateAccessKey
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-002
+  category: principal
+  edge_kind: CAN_CREATE_KEY
+  target_type: user
+  requires:
+  - action: iam:CreateAccessKey
+    resource: target
+  yields: Acts as (or with the permissions of) the target user
+- id: iam-003
+  name: iam:CreateAccessKey + iam:DeleteAccessKey
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-003
+  category: principal
+  edge_kind: CAN_CREATE_KEY
+  target_type: user
+  requires:
+  - action: iam:CreateAccessKey
+    resource: target
+  - action: iam:DeleteAccessKey
+    resource: target
+  yields: Acts as (or with the permissions of) the target user
+- id: iam-004
+  name: iam:CreateLoginProfile
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-004
+  category: principal
+  edge_kind: CAN_RESET_PASSWORD
+  target_type: user
+  requires:
+  - action: iam:CreateLoginProfile
+    resource: target
+  yields: Acts as (or with the permissions of) the target user
+  confidence: conditional
+  preconditions:
+  - The target user has no console password (login profile) yet
+- id: iam-005
+  name: iam:PutRolePolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-005
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - role
+  requires:
+  - action: iam:PutRolePolicy
+    resource: self
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-006
+  name: iam:UpdateLoginProfile
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-006
+  category: principal
+  edge_kind: CAN_RESET_PASSWORD
+  target_type: user
+  requires:
+  - action: iam:UpdateLoginProfile
+    resource: target
+  yields: Acts as (or with the permissions of) the target user
+  confidence: conditional
+  preconditions:
+  - The target user already has a console password (login profile)
+- id: iam-007
+  name: iam:PutUserPolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-007
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  requires:
+  - action: iam:PutUserPolicy
+    resource: self
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-008
+  name: iam:AttachUserPolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-008
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  requires:
+  - action: iam:AttachUserPolicy
+    resource: self
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-009
+  name: iam:AttachRolePolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-009
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - role
+  requires:
+  - action: iam:AttachRolePolicy
+    resource: self
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-010
+  name: iam:AttachGroupPolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-010
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  requires:
+  - action: iam:AttachGroupPolicy
+    resource: own_group
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-011
+  name: iam:PutGroupPolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-011
+  category: self
+  edge_kind: CAN_MODIFY_POLICY
+  principal_types:
+  - user
+  requires:
+  - action: iam:PutGroupPolicy
+    resource: own_group
+  yields: Grants itself arbitrary permissions (account administrator)
+- id: iam-012
+  name: iam:UpdateAssumeRolePolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-012
+  category: principal
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  requires:
+  - action: iam:UpdateAssumeRolePolicy
+    resource: target
+  yields: Acts as (or with the permissions of) the target role
+- id: iam-013
+  name: iam:AddUserToGroup
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-013
+  category: principal
+  edge_kind: CAN_ADD_MEMBER
+  target_type: group
+  requires:
+  - action: iam:AddUserToGroup
+    resource: target
+  yields: Acts as (or with the permissions of) the target group
+  principal_types:
+  - user
+- id: iam-014
+  name: iam:AttachRolePolicy + sts:AssumeRole
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-014
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  via:
+  - sts-001
+  requires:
+  - action: iam:AttachRolePolicy
+    resource: target
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  yields: Makes a role it can act as an administrator
+- id: iam-015
+  name: iam:AttachUserPolicy + iam:CreateAccessKey
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-015
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: user
+  via:
+  - iam-002
+  - iam-003
+  requires:
+  - action: iam:AttachUserPolicy
+    resource: target
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  yields: Makes a user it can act as an administrator
+- id: iam-016
+  name: iam:CreatePolicyVersion + sts:AssumeRole
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-016
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  via:
+  - sts-001
+  requires:
+  - action: iam:CreatePolicyVersion
+    resource: target_policy
+  yields: Makes a role it can act as an administrator
+- id: iam-017
+  name: iam:PutRolePolicy + sts:AssumeRole
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-017
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  via:
+  - sts-001
+  requires:
+  - action: iam:PutRolePolicy
+    resource: target
+  yields: Makes a role it can act as an administrator
+- id: iam-018
+  name: iam:PutUserPolicy + iam:CreateAccessKey
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-018
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: user
+  via:
+  - iam-002
+  - iam-003
+  requires:
+  - action: iam:PutUserPolicy
+    resource: target
+  yields: Makes a user it can act as an administrator
+- id: iam-019
+  name: iam:AttachRolePolicy + iam:UpdateAssumeRolePolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-019
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  via:
+  - iam-012
+  requires:
+  - action: iam:AttachRolePolicy
+    resource: target
+    context:
+      iam:PolicyARN: arn:aws:iam::aws:policy/AdministratorAccess
+  yields: Makes a role it can act as an administrator
+- id: iam-020
+  name: iam:CreatePolicyVersion + iam:UpdateAssumeRolePolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-020
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  via:
+  - iam-012
+  requires:
+  - action: iam:CreatePolicyVersion
+    resource: target_policy
+  yields: Makes a role it can act as an administrator
+- id: iam-021
+  name: iam:PutRolePolicy + iam:UpdateAssumeRolePolicy
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/iam-021
+  category: principal-modify
+  edge_kind: CAN_MODIFY_POLICY
+  target_type: role
+  via:
+  - iam-012
+  requires:
+  - action: iam:PutRolePolicy
+    resource: target
+  yields: Makes a role it can act as an administrator
+- id: imagebuilder-001
+  name: iam:PassRole + imagebuilder:CreateComponent + imagebuilder:CreateImageRecipe + imagebuilder:CreateInfrastructureConfiguration
+    + imagebuilder:CreateImage
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/imagebuilder-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ec2.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ec2.amazonaws.com
+  - action: imagebuilder:CreateComponent
+  - action: imagebuilder:CreateImageRecipe
+  - action: imagebuilder:CreateInfrastructureConfiguration
+  - action: imagebuilder:CreateImage
+  yields: Runs code as a passed role that trusts ec2.amazonaws.com
+- id: kinesisanalytics-001
+  name: iam:PassRole + kinesisanalytics:CreateApplication + kinesisanalytics:StartApplication
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/kinesisanalytics-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - kinesisanalytics.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: kinesisanalytics.amazonaws.com
+  - action: kinesisanalytics:CreateApplication
+  - action: kinesisanalytics:StartApplication
+  yields: Runs code as a passed role that trusts kinesisanalytics.amazonaws.com
+- id: lambda-001
+  name: iam:PassRole + lambda:CreateFunction + lambda:InvokeFunction
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/lambda-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - lambda.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: lambda.amazonaws.com
+  - action: lambda:CreateFunction
+  - action: lambda:InvokeFunction
+  yields: Runs code as a passed role that trusts lambda.amazonaws.com
+- id: lambda-002
+  name: iam:PassRole + lambda:CreateFunction + lambda:CreateEventSourceMapping
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/lambda-002
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - lambda.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: lambda.amazonaws.com
+  - action: lambda:CreateFunction
+  - action: lambda:CreateEventSourceMapping
+  yields: Runs code as a passed role that trusts lambda.amazonaws.com
+- id: lambda-003
+  name: lambda:UpdateFunctionCode
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/lambda-003
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:lambda:*:*:function:*
+  requires:
+  - action: lambda:UpdateFunctionCode
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: lambda-004
+  name: lambda:UpdateFunctionCode + lambda:InvokeFunction
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/lambda-004
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:lambda:*:*:function:*
+  requires:
+  - action: lambda:UpdateFunctionCode
+    resource: target
+  - action: lambda:InvokeFunction
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: lambda-005
+  name: lambda:UpdateFunctionCode + lambda:AddPermission
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/lambda-005
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:lambda:*:*:function:*
+  requires:
+  - action: lambda:UpdateFunctionCode
+    resource: target
+  - action: lambda:AddPermission
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: lambda-006
+  name: iam:PassRole + lambda:CreateFunction + lambda:AddPermission
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/lambda-006
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - lambda.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: lambda.amazonaws.com
+  - action: lambda:CreateFunction
+  - action: lambda:AddPermission
+  yields: Runs code as a passed role that trusts lambda.amazonaws.com
+- id: omics-001
+  name: iam:PassRole + omics:CreateWorkflow + omics:StartRun
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/omics-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - omics.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: omics.amazonaws.com
+  - action: omics:CreateWorkflow
+  - action: omics:StartRun
+  - action: s3:GetObject
+  yields: Runs code as a passed role that trusts omics.amazonaws.com
+- id: sagemaker-001
+  name: iam:PassRole + sagemaker:CreateNotebookInstance
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/sagemaker-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - sagemaker.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: sagemaker.amazonaws.com
+  - action: sagemaker:CreateNotebookInstance
+  yields: Runs code as a passed role that trusts sagemaker.amazonaws.com
+- id: sagemaker-002
+  name: iam:PassRole + sagemaker:CreateTrainingJob
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/sagemaker-002
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - sagemaker.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: sagemaker.amazonaws.com
+  - action: sagemaker:CreateTrainingJob
+  yields: Runs code as a passed role that trusts sagemaker.amazonaws.com
+- id: sagemaker-003
+  name: iam:PassRole + sagemaker:CreateProcessingJob
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/sagemaker-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - sagemaker.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: sagemaker.amazonaws.com
+  - action: sagemaker:CreateProcessingJob
+  yields: Runs code as a passed role that trusts sagemaker.amazonaws.com
+- id: sagemaker-004
+  name: sagemaker:CreatePresignedNotebookInstanceUrl
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/sagemaker-004
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:sagemaker:*:*:notebook-instance/*
+  requires:
+  - action: sagemaker:CreatePresignedNotebookInstanceUrl
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: sagemaker-005
+  name: sagemaker:CreateNotebookInstanceLifecycleConfig + sagemaker:StopNotebookInstance + sagemaker:UpdateNotebookInstance
+    + sagemaker:StartNotebookInstance
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/sagemaker-005
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:sagemaker:*:*:notebook-instance/*
+  requires:
+  - action: sagemaker:CreateNotebookInstanceLifecycleConfig
+    resource: target
+  - action: sagemaker:StopNotebookInstance
+    resource: target
+  - action: sagemaker:UpdateNotebookInstance
+    resource: target
+  - action: sagemaker:StartNotebookInstance
+    resource: target
+  yields: Runs code as the role of an existing workload
+- id: scheduler-001
+  name: iam:PassRole + scheduler:CreateSchedule
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/scheduler-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - scheduler.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: scheduler.amazonaws.com
+  - action: scheduler:CreateSchedule
+  yields: Runs code as a passed role that trusts scheduler.amazonaws.com
+- id: ssm-001
+  name: ssm:StartSession
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ssm-001
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets: *id001
+  requires:
+  - action: ssm:StartSession
+    resource: target
+  yields: Runs code as the role of an existing workload
+  confidence: conditional
+  preconditions:
+  - The instance runs the SSM agent and is registered with Systems Manager
+- id: ssm-002
+  name: ssm:SendCommand
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ssm-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets: *id001
+  requires:
+  - action: ssm:SendCommand
+    resource: target
+  yields: Runs code as the role of an existing workload
+  confidence: conditional
+  preconditions:
+  - The instance runs the SSM agent and is registered with Systems Manager
+- id: ssm-003
+  name: iam:PassRole + ssm:CreateDocument + ssm:StartAutomationExecution
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/ssm-003
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - ssm.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: ssm.amazonaws.com
+  - action: ssm:CreateDocument
+  - action: ssm:StartAutomationExecution
+  yields: Runs code as a passed role that trusts ssm.amazonaws.com
+- id: stepfunctions-001
+  name: iam:PassRole + states:CreateStateMachine + states:StartExecution
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/stepfunctions-001
+  category: new-passrole
+  edge_kind: CAN_DEPLOY_AS
+  trusts:
+  - states.amazonaws.com
+  requires:
+  - action: iam:PassRole
+    resource: passed_role
+    context:
+      iam:PassedToService: states.amazonaws.com
+  - action: states:CreateStateMachine
+  - action: states:StartExecution
+  yields: Runs code as a passed role that trusts states.amazonaws.com
+- id: stepfunctions-002
+  name: states:UpdateStateMachine + states:StartExecution
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/stepfunctions-002
+  category: existing
+  edge_kind: CAN_CONTROL_WORKLOAD
+  targets:
+  - arn:aws*:states:*:*:stateMachine:*
+  requires:
+  - action: states:UpdateStateMachine
+    resource: target
+  - action: states:StartExecution
+  yields: Runs code as the role of an existing workload
+- id: sts-001
+  name: sts:AssumeRole
+  source: pathfinding.cloud
+  source_url: https://pathfinding.cloud/paths/sts-001
+  category: assume
+  edge_kind: CAN_ASSUME
+  requires:
+  - action: sts:AssumeRole
+    resource: target
+  yields: Acts as a role whose trust policy admits the principal

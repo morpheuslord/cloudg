@@ -64,16 +64,18 @@ def _build_collector(
 
     cfg = cfg or CloudGConfig()
     if provider == "aws":
-        from cloudg.collectors.aws import AsyncAWSCollector
+        from cloudg.collectors.aws import AsyncAWSCollector, apply_network_edge_options
 
         creds = resolver.resolve_aws(
             profile=profile,
             region=region or _first_region(cfg.aws.regions),
             config=cfg.aws,
         )
-        return AsyncAWSCollector(
+        collector = AsyncAWSCollector(
             session=creds.session, region=creds.region, account_id=creds.account_id
         )
+        # aws.extended_network_edges (opt-in; no-op when off)
+        return apply_network_edge_options(collector, cfg.aws)
     if provider == "azure":
         from cloudg.collectors.azure import AzureCollector
 

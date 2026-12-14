@@ -70,7 +70,8 @@ if errorlevel 1 (
     if %HAS_WINGET%==1 (
         winget install astral-sh.uv --accept-package-agreements --accept-source-agreements >nul 2>&1
     ) else (
-        pip install uv --quiet
+        REM uv pinned by version and hash, the same release the Docker image uses
+        pip install --require-hashes -r deploy\requirements\uv.txt --quiet
     )
 )
 where uv >nul 2>&1
