@@ -1,0 +1,13 @@
+# Every change is reviewed by the maintainer. With "Require review from Code
+# Owners" turned on in the main branch's protection rule, GitHub asks for this
+# review on each pull request (OpenSSF Scorecard: Code-Review, Branch-Protection).
+* @morpheuslord
+
+# Supply chain: workflows, the action, the image and the installers
+/.github/ @morpheuslord
+/action.yml @morpheuslord
+/action/ @morpheuslord
+/Dockerfile @morpheuslord
+/deploy/requirements/ @morpheuslord
+/install.sh @morpheuslord
+/install.bat @morpheuslord

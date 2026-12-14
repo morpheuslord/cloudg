@@ -1,0 +1,7 @@
+# Checkov for the Docker image (/opt/checkov venv) and the CI IaC scan. Keep
+# the version equal to CHECKOV_VERSION in the Dockerfile, which fails the
+# build when they differ.
+# Regenerate checkov.txt (every transitive dependency pinned by hash) with:
+#   uv pip compile --universal --python-version 3.11 --generate-hashes \
+#     deploy/requirements/checkov.in -o deploy/requirements/checkov.txt
+checkov==3.4.14

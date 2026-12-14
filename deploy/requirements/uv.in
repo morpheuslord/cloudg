@@ -1,0 +1,6 @@
+# uv for install.bat, when winget is missing and it falls back to pip. Keep the
+# version equal to the uv image the Dockerfile pins (ghcr.io/astral-sh/uv).
+# Regenerate uv.txt (pinned by hash) with:
+#   uv pip compile --universal --python-version 3.11 --generate-hashes \
+#     deploy/requirements/uv.in -o deploy/requirements/uv.txt
+uv==0.13.13

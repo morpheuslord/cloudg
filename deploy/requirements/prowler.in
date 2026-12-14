@@ -1,0 +1,6 @@
+# Prowler for the Docker image (/opt/prowler venv). Keep the version equal to
+# PROWLER_VERSION in the Dockerfile, which fails the build when they differ.
+# Regenerate prowler.txt (every transitive dependency pinned by hash) with:
+#   uv pip compile --universal --python-version 3.11 --generate-hashes \
+#     deploy/requirements/prowler.in -o deploy/requirements/prowler.txt
+prowler==5.53.0

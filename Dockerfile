@@ -20,6 +20,8 @@ FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b10886893
 # ── Stage 1: Security Scanners (heavy, rarely changes) ──
 FROM base AS scanners
 
+# The scanner versions are pinned, with every dependency and its hash, in
+# deploy/requirements/*.txt; these two must match them (checked below)
 ARG PROWLER_VERSION=5.53.0
 ARG CHECKOV_VERSION=3.4.14
 
@@ -29,13 +31,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc g++ libffi-dev && \
     rm -rf /var/lib/apt/lists/*
 
-# Prowler in isolated venv
-RUN python -m venv /opt/prowler && \
-    /opt/prowler/bin/pip install --no-cache-dir "prowler==${PROWLER_VERSION}"
+COPY deploy/requirements/prowler.txt deploy/requirements/checkov.txt /tmp/requirements/
 
-# Checkov in isolated venv
-RUN python -m venv /opt/checkov && \
-    /opt/checkov/bin/pip install --no-cache-dir "checkov==${CHECKOV_VERSION}"
+# Each scanner in its own venv, installing exactly the hash-pinned files: pip
+# refuses any package, version or download whose hash is not listed. A version
+# ARG that no longer matches its file fails the build instead of being ignored.
+RUN grep -q "^prowler==${PROWLER_VERSION} " /tmp/requirements/prowler.txt || \
+        { echo "PROWLER_VERSION ${PROWLER_VERSION} is not the version in deploy/requirements/prowler.txt" >&2; exit 1; } && \
+    python -m venv /opt/prowler && \
+    /opt/prowler/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements/prowler.txt
+
+RUN grep -q "^checkov==${CHECKOV_VERSION} " /tmp/requirements/checkov.txt || \
+        { echo "CHECKOV_VERSION ${CHECKOV_VERSION} is not the version in deploy/requirements/checkov.txt" >&2; exit 1; } && \
+    python -m venv /opt/checkov && \
+    /opt/checkov/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements/checkov.txt
 
 
 # ── Stage 2: Python Dependencies (changes only when uv.lock changes) ──
