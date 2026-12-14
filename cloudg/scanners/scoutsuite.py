@@ -1,4 +1,16 @@
-"""ScoutSuite multi-cloud audit scanner wrapper."""
+"""ScoutSuite multi-cloud audit scanner wrapper.
+
+A results file is JSON that cloudg did not write, so it can be valid JSON
+of the wrong shape: ``services`` or a service's ``findings`` that is not an
+object, a ``level`` that is not a string, ``items`` that is a number. Those
+used to stop ``cloudg ingest`` with an AttributeError, TypeError or a
+pydantic ValidationError (found by the W9 fuzzer,
+``fuzz/fuzz_scanner_reports.py``). Each such part is now skipped with a
+warning, or raised as ``ReportParseError`` in strict mode, the way W11
+hardened the Checkov and Trivy parsers. Only values that used to raise are
+treated as malformed, so every results file that parsed before gives the
+same findings in the same order.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +25,7 @@ from typing import Any, TypedDict, Unpack
 
 from cloudg.exceptions import ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners._shape import is_text, walkable
 from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
@@ -234,7 +247,7 @@ class ScoutSuiteScanner(ScannerErrorLog):
                     continue
 
                 data = json.loads(match.group(1))
-                findings.extend(self._extract_findings(data))
+                findings.extend(self._extract_findings(data, source=str(results_file)))
 
             except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
                 logger.warning("Failed to parse ScoutSuite results: %s", exc)
@@ -243,44 +256,120 @@ class ScoutSuiteScanner(ScannerErrorLog):
         logger.info("Parsed %d findings from ScoutSuite", len(findings))
         return findings
 
-    def _extract_findings(self, data: dict[str, Any]) -> list[Finding]:
+    def _malformed(self, detail: str, source: str | None) -> None:
+        """Skip a part of the results that does not have ScoutSuite's shape.
+
+        The default mode logs a warning and records the problem in
+        ``failures``, the way a file with no JSON object is handled; strict
+        mode raises it (:class:`~cloudg.exceptions.ReportParseError` from
+        ``parse_report``)."""
+        logger.warning(
+            "Skipping part of ScoutSuite results %s: %s", source or "from the run", detail
+        )
+        self._bad_output(f"malformed report: {detail}", path=source)
+
+    def _object_field(
+        self, data: Any, field: str, owner: str, source: str | None
+    ) -> dict[str, Any]:
+        """``data[field]`` (default ``{}``) when it is an object, else ``{}``.
+
+        ``services`` and a service's ``findings`` are walked with
+        ``.items()``, which only an object has, so any other value is
+        reported through :meth:`_malformed`."""
+        value = data.get(field, {})
+        if isinstance(value, dict):
+            return value
+        self._malformed(f"'{field}' of {owner} is not an object", source)
+        return {}
+
+    def _extract_findings(
+        self, data: dict[str, Any], *, source: str | None = None
+    ) -> list[Finding]:
         """Extract findings from parsed ScoutSuite JSON data."""
         findings: list[Finding] = []
+        if not isinstance(data, dict):
+            self._malformed("the results are not an object", source)
+            return findings
 
         # ScoutSuite organises findings by service
-        services = data.get("services", {})
+        services = self._object_field(data, "services", "the results", source)
 
         for service_name, service_data in services.items():
             if not isinstance(service_data, dict):
                 continue
 
-            findings_data = service_data.get("findings", {})
+            findings_data = self._object_field(service_data, "findings", "a service", source)
             for finding_key, finding_data in findings_data.items():
                 if not isinstance(finding_data, dict):
                     continue
-
-                flagged_items = finding_data.get("flagged_items", 0)
-                if flagged_items == 0:
-                    continue
-
-                severity_str = finding_data.get("level", "warning").lower()
-                severity = _SEVERITY_MAP.get(severity_str, Severity.MEDIUM)
-
-                frameworks = _compliance_frameworks(finding_data)
-                items = finding_data.get("items", [])
-                for item in items:
-                    findings.append(
-                        Finding(
-                            resource_id=item if isinstance(item, str) else str(item),
-                            resource_arn=item if isinstance(item, str) else "",
-                            severity=severity,
-                            title=f"[ScoutSuite] {service_name}: {finding_data.get('description', finding_key)}",
-                            description=finding_data.get("rationale", ""),
-                            remediation=finding_data.get("remediation", ""),
-                            source_tool="scoutsuite",
-                            source_finding_id=finding_key,
-                            compliance_frameworks=list(frameworks),
-                        )
-                    )
+                findings.extend(
+                    self._finding_items(service_name, finding_key, finding_data, source)
+                )
 
         return findings
+
+    def _finding_items(
+        self,
+        service_name: str,
+        finding_key: str,
+        finding_data: dict[str, Any],
+        source: str | None,
+    ) -> list[Finding]:
+        """One cloudg finding per flagged item of a ScoutSuite finding.
+
+        A finding with no flagged items gives none, whatever else it holds,
+        as it always did. One whose fields cannot be read (see
+        :func:`_finding_problem`) is reported through :meth:`_malformed`
+        and gives none."""
+        if finding_data.get("flagged_items", 0) == 0:
+            return []
+        problem = _finding_problem(finding_data)
+        if problem:
+            self._malformed(problem, source)
+            return []
+
+        severity_str = finding_data.get("level", "warning").lower()
+        severity = _SEVERITY_MAP.get(severity_str, Severity.MEDIUM)
+
+        frameworks = _compliance_frameworks(finding_data)
+        return [
+            Finding(
+                resource_id=item if isinstance(item, str) else str(item),
+                resource_arn=item if isinstance(item, str) else "",
+                severity=severity,
+                title=f"[ScoutSuite] {service_name}: {finding_data.get('description', finding_key)}",
+                description=finding_data.get("rationale", ""),
+                remediation=finding_data.get("remediation", ""),
+                source_tool="scoutsuite",
+                source_finding_id=finding_key,
+                compliance_frameworks=list(frameworks),
+            )
+            for item in finding_data.get("items", [])
+        ]
+
+
+def _finding_problem(finding_data: dict[str, Any]) -> str | None:
+    """Why a flagged ScoutSuite finding cannot be read, or None when it can.
+
+    These are the values that used to raise: a ``level`` with no
+    ``.lower()``, a truthy ``compliance`` or an ``items`` that a loop
+    cannot walk, and, once there is an item to turn into a finding, a
+    ``rationale`` or ``remediation`` that the Finding model rejects. A
+    string or object ``items`` is still walked character by character or
+    key by key, as before.
+    """
+    if not is_text(finding_data.get("level", "warning")):
+        return "'level' of a finding is not a string"
+    if not walkable(finding_data.get("compliance") or []):
+        return "'compliance' of a finding is not a list"
+    items = finding_data.get("items", [])
+    if not walkable(items):
+        return "'items' of a finding is not a list"
+    if not items:
+        return None
+    if not is_text(finding_data.get("rationale", "")):
+        return "'rationale' of a finding is not a string"
+    remediation = finding_data.get("remediation", "")
+    if remediation is not None and not is_text(remediation):
+        return "'remediation' of a finding is not a string"
+    return None
