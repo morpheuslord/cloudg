@@ -438,3 +438,9 @@ def _finding(
             "choke_points() lists the nodes and edges most paths share."
         ),
     )
+
+
+# Names kept importable from this module after it was split into helper
+# modules. Nothing here calls them; listing them marks them as deliberate
+# re-exports rather than leftover imports.
+_SPLIT_REEXPORTS = (_path_id,)
