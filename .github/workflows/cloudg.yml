@@ -200,9 +200,10 @@ jobs:
             pyproject.toml
             uv.lock
 
-      # Same Checkov release the Docker image pins
+      # Same Checkov release the Docker image pins, with every dependency
+      # pinned by hash (deploy/requirements/checkov.txt)
       - name: Install Checkov
-        run: uv pip install --system "checkov==3.4.14"
+        run: uv pip install --system --require-hashes -r deploy/requirements/checkov.txt
 
       - name: Run Checkov on changed IaC files
         run: |

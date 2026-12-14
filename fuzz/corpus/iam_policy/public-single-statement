@@ -1,0 +1,1 @@
+{"Statement": {"Effect": "Allow", "Principal": "*", "Action": "sts:AssumeRole"}}

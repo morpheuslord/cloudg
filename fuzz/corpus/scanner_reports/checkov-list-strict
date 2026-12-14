@@ -1,0 +1,1 @@
+Å[{"check_type": "terraform", "results": {"failed_checks": [{"check_id": "CKV_AWS_19", "check_name": "Ensure S3 bucket has server-side encryption enabled", "severity": "HIGH", "resource": "aws_s3_bucket.data", "file_path": "/main.tf", "file_line_range": [1, 10], "guideline": "https://docs.example/ckv-aws-19"}]}}]

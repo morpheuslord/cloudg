@@ -1,0 +1,2 @@
+ƒscoutsuite_results =
+{"services": {"s3": {"findings": {"s3-bucket-no-encryption": {"description": "Bucket without encryption", "rationale": "Data at rest should be encrypted", "remediation": "Enable encryption", "level": "danger", "flagged_items": 1, "items": ["arn:aws:s3:::my-bucket"], "references": []}}}}};

@@ -17,6 +17,50 @@ ok()    { echo -e "${GREEN}[OK]${NC}    $1"; }
 warn()  { echo -e "${YELLOW}[WARN]${NC}  $1"; }
 fail()  { echo -e "${RED}[FAIL]${NC}  $1"; }
 
+# ── Pinned downloads ──
+# Every installer this script downloads and runs is pinned to one release or
+# commit and to its SHA-256, so a moved, changed or tampered file is refused
+# instead of run. Bump a version by downloading the new file and updating its
+# digest (sha256sum FILE) in the same change.
+HOMEBREW_INSTALLER_URL="https://raw.githubusercontent.com/Homebrew/install/6096e4c85b4908be92dafd6e9a49633622a0003e/install.sh"
+HOMEBREW_INSTALLER_SHA256="1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b"
+# NodeSource's Node.js 20 setup scripts, from the repository deb.nodesource.com
+# and rpm.nodesource.com serve them from
+NODESOURCE_COMMIT="42da07fa46a3e9649f47416743a5563f9f19028f"
+NODESOURCE_DEB_URL="https://raw.githubusercontent.com/nodesource/distributions/${NODESOURCE_COMMIT}/scripts/deb/setup_20.x"
+NODESOURCE_DEB_SHA256="2c4c6683a17b6f4128898a7b521e3c8bb725a99ffaf1b5e32ac97c6fa7d381be"
+NODESOURCE_RPM_URL="https://raw.githubusercontent.com/nodesource/distributions/${NODESOURCE_COMMIT}/scripts/rpm/setup_20.x"
+NODESOURCE_RPM_SHA256="23ae8de502785a06421a83736e519004e02ab85b2e61464a52a5259833a1c27d"
+# uv: the release the Docker image pins; its installer checks the binary's digest
+UV_INSTALLER_URL="https://github.com/astral-sh/uv/releases/download/0.13.13/uv-installer.sh"
+UV_INSTALLER_SHA256="6a1d7a83617dc91eaf8a991bc49a9995582d729805fb49eccc4706e9066c0f4d"
+# Trivy: the release the Docker image pins, through Trivy's own install script
+# (taken from that release's commit), which checks the tarball's checksum
+TRIVY_VERSION="v0.77.0"
+TRIVY_INSTALLER_URL="https://raw.githubusercontent.com/aquasecurity/trivy/4443afacf0ed5869ea54462418ba06d9aaecdc0d/contrib/install.sh"
+TRIVY_INSTALLER_SHA256="e00df553be558995b994758bc8995956554a16937f456dc6615b0cc411bfec7a"
+AWSCLI_URL="https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.43.7.zip"
+AWSCLI_SHA256="392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7"
+# The script aka.ms/InstallAzureCLIDeb points to, from the Azure CLI repository
+AZURE_CLI_DEB_URL="https://raw.githubusercontent.com/Azure/azure-cli/f5699a6d16d806c105372cfc97728f244f59c77d/scripts/release/debian/deb_install.sh"
+AZURE_CLI_DEB_SHA256="01fada4dafe903fa6edae138d3e3ca2e6e4295d7c8a35e48632bba4aa9dbe9d9"
+
+# ── Download a pinned file; fail (and delete it) unless its SHA-256 matches ──
+fetch_verified() {
+    local url="$1" want="$2" out="$3" got
+    curl -fsSL "$url" -o "$out" || return 1
+    if command -v sha256sum &> /dev/null; then
+        got=$(sha256sum "$out" | cut -d' ' -f1)
+    else
+        got=$(shasum -a 256 "$out" | cut -d' ' -f1)
+    fi
+    if [[ "$got" != "$want" ]]; then
+        warn "Checksum mismatch for $url (expected $want, got $got)"
+        rm -f "$out"
+        return 1
+    fi
+}
+
 echo -e "${BOLD}☁️  CloudG Full Auto-Installer${NC}"
 echo "─────────────────────────────────────────────────"
 
@@ -29,7 +73,7 @@ detect_os() {
         else
             info "Installing Homebrew..."
             brew_installer=$(mktemp)
-            curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$brew_installer"
+            fetch_verified "$HOMEBREW_INSTALLER_URL" "$HOMEBREW_INSTALLER_SHA256" "$brew_installer"
             /bin/bash "$brew_installer"
             rm -f "$brew_installer"
             PKG_MGR="brew"
@@ -72,6 +116,20 @@ install_sys_pkg() {
         zypper)  sudo zypper install -y "$pkg_apt" ;;
         *)       warn "Cannot auto-install '$pkg_apt' — unknown package manager" ; return 1 ;;
     esac
+}
+
+# ── Run Trivy's pinned install script into /usr/local/bin ──
+# Usage: install_trivy [sudo]; the optional prefix runs the script with sudo
+install_trivy() {
+    local trivy_installer rc=0
+    trivy_installer=$(mktemp)
+    if fetch_verified "$TRIVY_INSTALLER_URL" "$TRIVY_INSTALLER_SHA256" "$trivy_installer"; then
+        "$@" sh "$trivy_installer" -b /usr/local/bin "$TRIVY_VERSION" 2>/dev/null || rc=$?
+    else
+        rc=1
+    fi
+    rm -f "$trivy_installer"
+    return "$rc"
 }
 
 # ── Install a pip package quietly; ok/warn instead of aborting ──
@@ -197,7 +255,7 @@ else
     case "$PKG_MGR" in
         apt)
             node_setup=$(mktemp)
-            curl -fsSL https://deb.nodesource.com/setup_20.x -o "$node_setup" 2>/dev/null
+            fetch_verified "$NODESOURCE_DEB_URL" "$NODESOURCE_DEB_SHA256" "$node_setup" 2>/dev/null
             sudo -E bash "$node_setup" 2>/dev/null
             rm -f "$node_setup"
             sudo apt-get install -y nodejs
@@ -207,7 +265,7 @@ else
             ;;
         dnf|yum)
             node_setup=$(mktemp)
-            curl -fsSL https://rpm.nodesource.com/setup_20.x -o "$node_setup" 2>/dev/null
+            fetch_verified "$NODESOURCE_RPM_URL" "$NODESOURCE_RPM_SHA256" "$node_setup" 2>/dev/null
             sudo bash "$node_setup" 2>/dev/null
             rm -f "$node_setup"
             sudo "$PKG_MGR" install -y nodejs
@@ -230,7 +288,10 @@ fi
 echo ""
 if ! command -v uv &> /dev/null; then
     info "Installing uv..."
-    curl -LsSf https://astral.sh/uv/install.sh | sh
+    uv_installer=$(mktemp)
+    fetch_verified "$UV_INSTALLER_URL" "$UV_INSTALLER_SHA256" "$uv_installer"
+    sh "$uv_installer"
+    rm -f "$uv_installer"
     export PATH="$HOME/.local/bin:$PATH"
 fi
 if command -v uv &> /dev/null; then
@@ -323,7 +384,7 @@ else
                 ok "Trivy installed via Homebrew"
             else
                 info "Trying Trivy install script..."
-                if curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin 2>/dev/null; then
+                if install_trivy; then
                     ok "Trivy installed"
                 else
                     warn "Trivy install failed. Get it from: https://trivy.dev/"
@@ -332,7 +393,7 @@ else
             ;;
         debian|fedora|rhel|arch|suse)
             # Try official install script first
-            if curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin 2>/dev/null; then
+            if install_trivy sudo; then
                 ok "Trivy installed"
             else
                 # Fallback: try distro-specific repos
@@ -381,7 +442,9 @@ info "Installing CloudSploit..."
 if command -v cloudsploit &> /dev/null; then
     ok "CloudSploit already installed"
 elif command -v npm &> /dev/null; then
-    if sudo npm install -g @aqua-security/cloudsploit --silent 2>/dev/null; then
+    # From its repository at the v3.10.0 release commit: npm checks out exactly
+    # that commit (the package is not published on the npm registry)
+    if sudo npm install -g git+https://github.com/aquasecurity/cloudsploit.git#de7c35aef227fbf62c2377eb0ce5022b775088d7 --silent 2>/dev/null; then
         ok "CloudSploit installed via npm"
     else
         warn "CloudSploit install failed (optional)"
@@ -413,9 +476,9 @@ else
             fi
             ;;
         debian|fedora|rhel|arch|suse)
-            curl -s "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip" 2>/dev/null
-            unzip -qo /tmp/awscliv2.zip -d /tmp/ 2>/dev/null
-            if sudo /tmp/aws/install --update 2>/dev/null; then
+            if fetch_verified "$AWSCLI_URL" "$AWSCLI_SHA256" "/tmp/awscliv2.zip" 2>/dev/null &&
+                unzip -qo /tmp/awscliv2.zip -d /tmp/ 2>/dev/null &&
+                sudo /tmp/aws/install --update 2>/dev/null; then
                 ok "AWS CLI v2 installed"
             else
                 warn "AWS CLI install failed. Get it from: https://aws.amazon.com/cli/"
@@ -443,7 +506,7 @@ else
             ;;
         debian)
             az_setup=$(mktemp)
-            if curl -fsSL https://aka.ms/InstallAzureCLIDeb -o "$az_setup" 2>/dev/null && sudo bash "$az_setup" 2>/dev/null; then
+            if fetch_verified "$AZURE_CLI_DEB_URL" "$AZURE_CLI_DEB_SHA256" "$az_setup" 2>/dev/null && sudo bash "$az_setup" 2>/dev/null; then
                 ok "Azure CLI installed"
             else
                 warn "Azure CLI install failed"

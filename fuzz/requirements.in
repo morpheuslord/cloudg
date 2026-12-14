@@ -1,0 +1,6 @@
+# Atheris for the fuzz workflow (.github/workflows/fuzz.yml); not a cloudg
+# dependency. Atheris publishes Linux x86_64 wheels only (CPython 3.12+).
+# Regenerate requirements.txt (pinned by hash) with:
+#   uv pip compile --python-version 3.12 --generate-hashes \
+#     fuzz/requirements.in -o fuzz/requirements.txt
+atheris==3.1.0
