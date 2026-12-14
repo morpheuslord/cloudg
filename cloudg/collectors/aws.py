@@ -87,7 +87,20 @@ class AsyncAWSCollector(CoreServiceCollectorsMixin, ExtendedServiceCollectorsMix
         session: Any,
         region: str = "us-east-1",
         account_id: str | None = None,
+        *,
+        extended_network_edges: bool = False,
     ) -> None:
+        """
+        Args:
+            session: boto3 session for the target account.
+            region: Region to collect.
+            account_id: Account the session belongs to.
+            extended_network_edges: Also emit the opt-in IPv6, group-reference,
+                prefix-list, NACL and route-state edges
+                (``aws.extended_network_edges``; see
+                :mod:`cloudg.collectors.aws_services_network`). Off by default,
+                which keeps the edges exactly as before the option existed.
+        """
         self._boto3_session = session
         self._region = region
         self._account_id = account_id
@@ -100,6 +113,9 @@ class AsyncAWSCollector(CoreServiceCollectorsMixin, ExtendedServiceCollectorsMix
             self._retry_settings["max_attempts"], self._retry_settings["mode"]
         )
         self.coverage = CollectionCoverage(provider="aws", region=region, account_id=account_id)
+        #: Emit the opt-in network edges (read when edges are collected, so
+        #: it may also be set after construction)
+        self.extended_network_edges = extended_network_edges
 
     def _get_aio_session(self) -> Any:
         """Lazy-init aioboto3 session, propagating credentials from the boto3 session.
@@ -280,8 +296,54 @@ class AsyncAWSCollector(CoreServiceCollectorsMixin, ExtendedServiceCollectorsMix
         )
 
         all_edges = sg_edges + containment_edges
+        if getattr(self, "extended_network_edges", False):
+            all_edges += await self._collect_extended_network_edges(assets)
         logger.info("Collected %d AWS edges", len(all_edges))
         return all_edges
+
+    async def _collect_extended_network_edges(self, assets: list[CloudAsset]) -> list[NetworkEdge]:
+        """The opt-in edges of ``aws.extended_network_edges``."""
+        from cloudg.collectors import aws_services_network as net
+
+        prefix_lists = await self._prefix_list_details(assets)
+        ctx = net.build_context(assets, self._account_id, prefix_lists)
+        edges = net.extended_network_edges(assets, ctx)
+        logger.info("Collected %d extended AWS network edges", len(edges))
+        return edges
+
+    async def _prefix_list_details(self, assets: list[CloudAsset]) -> dict[str, Any]:
+        """Prefix lists the security group rules reference: from collected
+        ``PREFIX_LIST`` assets, else read from EC2 (unresolved on failure)."""
+        from cloudg.collectors import aws_services_network as net
+
+        wanted = net.referenced_prefix_list_ids(assets)
+        if not wanted:
+            return {}
+        known = {k: v for k, v in net.prefix_lists_from_assets(assets).items() if k in wanted}
+        missing = sorted(wanted - set(known))
+        if missing:
+            try:
+                session = self._get_aio_session()
+                async with session.client("ec2", region_name=self._region) as ec2:
+                    for pid in missing:
+                        known[pid] = await net.fetch_prefix_list(ec2, pid)
+            except Exception as exc:
+                logger.debug("Prefix list lookup failed: %s", exc)
+        return {pid: known.get(pid) or net.unresolved_prefix_list(pid) for pid in sorted(wanted)}
+
+
+def apply_network_edge_options(collector: Any, aws_config: Any) -> Any:
+    """Switch on ``aws.extended_network_edges`` for a collector built from config.
+
+    Leaves the collector untouched when the option is off (the default) or
+    when it is not an AWS collector that knows the option, so collector
+    classes with their own constructor keep working. Returns ``collector``.
+    """
+    if getattr(aws_config, "extended_network_edges", False) and hasattr(
+        collector, "extended_network_edges"
+    ):
+        collector.extended_network_edges = True
+    return collector
 
 
 def _sg_rule_ports(rule: dict[str, Any]) -> tuple[int, int, str]:

@@ -81,6 +81,7 @@ class DeepInventoryOptions:
     cloud_control_types: list[str] | None = None
     cloud_control_exclude: list[str] | None = None
     cloud_control_concurrency: int = 6
+    extended_network_edges: bool = False
 
 
 class AWSDeepInventoryCollector(
@@ -118,6 +119,12 @@ class AWSDeepInventoryCollector(
         cloud_control_types: Only these CloudFormation types / prefixes.
         cloud_control_exclude: Skip these CloudFormation types / prefixes.
         cloud_control_concurrency: Types listed in parallel per region.
+        extended_network_edges: Opt-in IPv6, group-reference, prefix-list,
+            NACL and route-state edges (``aws.extended_network_edges``; see
+            :mod:`cloudg.collectors.aws_services_network`). When on, a route
+            table's blackhole routes move from ``metadata["routes"]`` to
+            ``metadata["blackhole_routes"]`` so no traversable ``ROUTE`` edge
+            is derived from them.
     """
 
     supports_region_scoping = True
@@ -152,37 +159,52 @@ class AWSDeepInventoryCollector(
         self._cloud_control_types = list(opts.cloud_control_types or [])
         self._cloud_control_exclude = list(opts.cloud_control_exclude or [])
         self._cloud_control_concurrency = opts.cloud_control_concurrency
+        self.extended_network_edges = opts.extended_network_edges
 
     # ------------------------------------------------------------------
     # Network fabric collectors
     # ------------------------------------------------------------------
 
     async def _collect_route_tables(self) -> list[CloudAsset]:
+        # Paginated: the first request is the same unpaged DescribeRouteTables
+        # call as before, so a response without a NextToken gives the same
+        # assets; a truncated one is now read to the end.
         assets: list[CloudAsset] = []
         session = self._get_aio_session()
         async with session.client("ec2", region_name=self._region) as ec2:
-            response = await ec2.describe_route_tables()
-            for rt in response.get("RouteTables", []):
-                tags = {t["Key"]: t["Value"] for t in rt.get("Tags", [])}
-                assets.append(
-                    CloudAsset(
-                        arn=f"arn:aws:ec2:{self._region}:{self._account_id}:route-table/{rt['RouteTableId']}",
-                        name=tags.get("Name", rt["RouteTableId"]),
-                        asset_type=AssetType.ROUTE_TABLE,
-                        provider=CloudProvider.AWS,
-                        region=self._region,
-                        account_id=self._account_id,
-                        tags=tags,
-                        metadata={
-                            "route_table_id": rt["RouteTableId"],
-                            "vpc_id": rt.get("VpcId"),
-                            "routes": rt.get("Routes", []),
-                            "associations": rt.get("Associations", []),
-                        },
-                        raw_data=rt,
-                    )
-                )
+            paginator = ec2.get_paginator("describe_route_tables")
+            async for page in paginator.paginate():
+                for rt in page.get("RouteTables", []):
+                    assets.append(self._route_table_asset(rt))
         return assets
+
+    def _route_table_asset(self, rt: dict[str, Any]) -> CloudAsset:
+        """One route table; blackhole routes set aside when the opt-in
+        network edges are on (see the class docstring)."""
+        tags = {t["Key"]: t["Value"] for t in rt.get("Tags", [])}
+        metadata: dict[str, Any] = {
+            "route_table_id": rt["RouteTableId"],
+            "vpc_id": rt.get("VpcId"),
+            "routes": rt.get("Routes", []),
+            "associations": rt.get("Associations", []),
+        }
+        if getattr(self, "extended_network_edges", False):
+            from cloudg.collectors.aws_services_network import split_blackhole_routes
+
+            metadata["routes"], metadata["blackhole_routes"] = split_blackhole_routes(
+                metadata["routes"]
+            )
+        return CloudAsset(
+            arn=f"arn:aws:ec2:{self._region}:{self._account_id}:route-table/{rt['RouteTableId']}",
+            name=tags.get("Name", rt["RouteTableId"]),
+            asset_type=AssetType.ROUTE_TABLE,
+            provider=CloudProvider.AWS,
+            region=self._region,
+            account_id=self._account_id,
+            tags=tags,
+            metadata=metadata,
+            raw_data=rt,
+        )
 
     async def _collect_internet_gateways(self) -> list[CloudAsset]:
         assets: list[CloudAsset] = []
@@ -334,32 +356,36 @@ class AWSDeepInventoryCollector(
         return assets
 
     async def _collect_nacls(self) -> list[CloudAsset]:
+        # Paginated like _collect_route_tables, with the same guarantee
         assets: list[CloudAsset] = []
         session = self._get_aio_session()
         async with session.client("ec2", region_name=self._region) as ec2:
-            response = await ec2.describe_network_acls()
-            for nacl in response.get("NetworkAcls", []):
-                tags = {t["Key"]: t["Value"] for t in nacl.get("Tags", [])}
-                assets.append(
-                    CloudAsset(
-                        arn=f"arn:aws:ec2:{self._region}:{self._account_id}:network-acl/{nacl['NetworkAclId']}",
-                        name=tags.get("Name", nacl["NetworkAclId"]),
-                        asset_type=AssetType.NACL,
-                        provider=CloudProvider.AWS,
-                        region=self._region,
-                        account_id=self._account_id,
-                        tags=tags,
-                        metadata={
-                            "network_acl_id": nacl["NetworkAclId"],
-                            "vpc_id": nacl.get("VpcId"),
-                            "is_default": nacl.get("IsDefault", False),
-                            "entries": nacl.get("Entries", []),
-                            "associations": nacl.get("Associations", []),
-                        },
-                        raw_data=nacl,
-                    )
-                )
+            paginator = ec2.get_paginator("describe_network_acls")
+            async for page in paginator.paginate():
+                for nacl in page.get("NetworkAcls", []):
+                    assets.append(self._nacl_asset(nacl))
         return assets
+
+    def _nacl_asset(self, nacl: dict[str, Any]) -> CloudAsset:
+        """One network ACL, every entry (deny included) kept in metadata."""
+        tags = {t["Key"]: t["Value"] for t in nacl.get("Tags", [])}
+        return CloudAsset(
+            arn=f"arn:aws:ec2:{self._region}:{self._account_id}:network-acl/{nacl['NetworkAclId']}",
+            name=tags.get("Name", nacl["NetworkAclId"]),
+            asset_type=AssetType.NACL,
+            provider=CloudProvider.AWS,
+            region=self._region,
+            account_id=self._account_id,
+            tags=tags,
+            metadata={
+                "network_acl_id": nacl["NetworkAclId"],
+                "vpc_id": nacl.get("VpcId"),
+                "is_default": nacl.get("IsDefault", False),
+                "entries": nacl.get("Entries", []),
+                "associations": nacl.get("Associations", []),
+            },
+            raw_data=nacl,
+        )
 
     async def _collect_vpc_peering(self) -> list[CloudAsset]:
         assets: list[CloudAsset] = []

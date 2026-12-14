@@ -62,6 +62,10 @@ aws:
 
   max_retries: 10          # botocore retries per API call after the first attempt
   retry_mode: adaptive     # legacy | standard | adaptive (botocore client-side rate limiting)
+  # Opt-in network edges: IPv6 (::/0) and group-reference / prefix-list
+  # security group rules, NACL allow entries and route state. Turning this on
+  # adds exposure findings (IPv6-only openings are missed today).
+  extended_network_edges: false
 
 # ── Azure ──
 azure:
