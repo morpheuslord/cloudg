@@ -1,0 +1,402 @@
+# Azure RBAC and Microsoft Entra ID escalation primitives for cloudg.identity.azure.
+#
+# Data, not code: when Microsoft changes a primitive (as with the July 2024
+# first-party credential block), edit this file. Every row names its source.
+# Row ids (A1, A21, ...) follow research/azure-gcp-identity-paths.md section 2.
+#
+# Template / role ids: only ids checked against the Microsoft Learn page in
+# `verified` are listed. Rows without an id match on the role's display name
+# (built-in roles only) or on the actions of the collected role definition.
+
+sources:
+  entra_roles: https://learn.microsoft.com/azure/active-directory/roles/permissions-reference
+  password_reset: https://learn.microsoft.com/en-us/azure/active-directory/roles/privileged-roles-permissions
+  role_assignable_groups: https://learn.microsoft.com/azure/active-directory/roles/groups-concept
+  azure_builtin_roles: https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles
+  elevate_access: https://learn.microsoft.com/en-us/azure/role-based-access-control/elevate-access-global-admin
+  tier_zero: https://bloodhound.specterops.io/get-started/security-boundaries/tier-zero-members.md
+  first_party_block: https://dirkjanm.io/azure-ad-privilege-escalation-application-admin/
+  federated_credentials: https://dirkjanm.io/persisting-with-federated-credentials-entra-apps-managed-identities/
+  key_vault_access_policies: https://securitylabs.datadoghq.com/articles/escalating-privileges-to-read-secrets-with-azure-key-vault-access-policies.md
+  managed_identity_tokens: https://microsoft.github.io/Azure-Threat-Research-Matrix/CredentialAccess/AZT601/AZT601
+  graph_grant_role: https://bloodhound.specterops.io/resources/edges/az-mg-grant-role.md
+  graph_grant_app_roles: https://bloodhound.specterops.io/resources/edges/az-mg-grant-app-roles.md
+  graph_add_secret: https://bloodhound.specterops.io/resources/edges/az-mg-add-secret.md
+  graph_add_owner: https://bloodhound.specterops.io/resources/edges/az-mg-add-owner
+  graph_add_member: https://bloodhound.specterops.io/resources/edges/az-mg-add-member.md
+
+verified:
+  entra_template_ids: "permissions-reference page, All roles table, read 2026-12-13"
+  azure_role_ids: "built-in-roles page and its security / identity / management-and-governance sub-pages, read 2026-12-13"
+
+# Microsoft Entra built-in directory roles.
+#   tier_zero:    control of the role is control of the tenant (BloodHound default tier zero)
+#   privileged:   holders count as admins for the "non-admin" checks
+#   capabilities: derived edges the role gives at tenant scope (directoryScopeId "/")
+#     admin_tenant         ADMIN_TO the tenant
+#     grant_role           CAN_GRANT_ROLE the tenant (assign any directory role)
+#     elevate              CAN_ELEVATE to the Azure root scope "/"
+#     add_credential_all   CAN_ADD_CREDENTIAL to every app and service principal, first-party excluded;
+#                          object-scoped assignments (directoryScopeId "/<objectId>") reach that object only
+#     add_member_regular   CAN_ADD_MEMBER to every group that is not role-assignable
+#   reset_column: the column of the password-reset matrix below the role resets with
+directory_roles:
+  global_administrator:
+    template_id: 62e90394-69f5-4237-9190-012177145e10
+    name: Global Administrator
+    tier_zero: true
+    privileged: true
+    capabilities: [admin_tenant, grant_role, elevate]
+    reset_column: global_admin
+    primitive: A1
+  privileged_role_administrator:
+    template_id: e8611ab8-c189-46e8-94e1-60213ab1f814
+    name: Privileged Role Administrator
+    tier_zero: true
+    privileged: true
+    capabilities: [grant_role]
+    primitive: A3
+  privileged_authentication_administrator:
+    template_id: 7be44c8a-adaf-4e2a-84d6-ab2649e08a13
+    name: Privileged Authentication Administrator
+    tier_zero: true
+    privileged: true
+    reset_column: privileged_auth_admin
+    primitive: A4
+  partner_tier2_support:
+    template_id: e00e864a-17c5-4a4b-9c06-f5b95a8d5bd8
+    name: Partner Tier2 Support
+    tier_zero: true
+    privileged: true
+    reset_column: partner_tier2
+    primitive: A16
+    note: "Deprecated by Microsoft; resets passwords of all users, Global Administrators included."
+  partner_tier1_support:
+    template_id: 4ba39ca4-527c-499a-b93d-d9b492c50246
+    name: Partner Tier1 Support
+    privileged: true
+    reset_column: partner_tier1
+    primitive: A16
+    note: "Deprecated by Microsoft; resets passwords of non-administrators only."
+  application_administrator:
+    template_id: 9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3
+    name: Application Administrator
+    privileged: true
+    capabilities: [add_credential_all]
+    primitive: A5
+  cloud_application_administrator:
+    template_id: 158c047a-c907-4556-b7ef-446551a6b5f7
+    name: Cloud Application Administrator
+    privileged: true
+    capabilities: [add_credential_all]
+    primitive: A5
+  user_administrator:
+    template_id: fe930be7-5e62-47db-91af-98c3a49a38b1
+    name: User Administrator
+    privileged: true
+    capabilities: [add_member_regular]
+    reset_column: user_admin
+    primitive: A16
+  groups_administrator:
+    template_id: fdd7a751-b60b-444a-984c-02652fe8fa1c
+    name: Groups Administrator
+    privileged: true
+    capabilities: [add_member_regular]
+    primitive: A15
+  helpdesk_administrator:
+    template_id: 729827e3-9c14-49f7-bb1b-9608f156bbb8
+    name: Helpdesk Administrator
+    privileged: true
+    reset_column: helpdesk_admin
+    primitive: A16
+  password_administrator:
+    template_id: 966707d0-3269-4727-9be2-8c3a10f19b9d
+    name: Password Administrator
+    privileged: true
+    reset_column: password_admin
+    primitive: A16
+  authentication_administrator:
+    template_id: c4e39bd9-1100-46d3-8c65-fb160da0071f
+    name: Authentication Administrator
+    privileged: true
+    reset_column: auth_admin
+    primitive: A16
+  hybrid_identity_administrator:
+    template_id: 8ac3fc64-6eca-42ea-9e69-59f4c7b60eb2
+    name: Hybrid Identity Administrator
+    privileged: true
+    primitive: A17
+  domain_name_administrator:
+    template_id: 8329153b-31d0-4727-b945-745eb3bc5f31
+    name: Domain Name Administrator
+    privileged: true
+    primitive: A18
+  external_identity_provider_administrator:
+    template_id: be2f45a1-457d-42af-a067-6ec1fa63bc45
+    name: External Identity Provider Administrator
+    privileged: true
+    primitive: A18
+  security_administrator:
+    template_id: 194ae4cb-b126-40b2-bd5b-6091b380977d
+    name: Security Administrator
+    privileged: true
+    primitive: A18
+  intune_administrator:
+    template_id: 3a2c62db-5318-420d-8d74-23affee5d9d5
+    name: Intune Administrator
+    privileged: true
+    primitive: A19
+  directory_synchronization_accounts:
+    template_id: d29b2b05-8046-44ba-8758-1e26182fcf32
+    name: Directory Synchronization Accounts
+    privileged: true
+  exchange_administrator:
+    template_id: 29232cdf-9323-42fd-ade2-1d097af3e4de
+    name: Exchange Administrator
+    privileged: true
+  conditional_access_administrator:
+    template_id: b1be1c3e-b65d-4f19-8427-f6fa0d97feb9
+    name: Conditional Access Administrator
+    privileged: true
+  # Roles that only appear as password-reset targets below
+  directory_readers:
+    template_id: 88d8e3e3-8f55-4a1e-953a-9b9898b8876b
+    name: Directory Readers
+  guest_inviter:
+    template_id: 95e79109-95c0-4d8e-aee3-d01accf2d47b
+    name: Guest Inviter
+  message_center_reader:
+    template_id: 790c1fb9-7f7d-4f88-86a1-ef1f95c05c1b
+    name: Message Center Reader
+  reports_reader:
+    template_id: 4a5d8f65-41da-4de4-8968-e035b65339cf
+    name: Reports Reader
+  user_experience_success_manager:
+    template_id: 27460883-1df1-4691-b032-3b79643e5e63
+    name: User Experience Success Manager
+  usage_summary_reports_reader:
+    template_id: 75934031-6c7e-415a-99d7-48dbd49e875e
+    name: Usage Summary Reports Reader
+
+# "Who can reset passwords" (tenant-scope roles). Each target role lists the resetter
+# columns allowed to reset a user holding it. A user holding several roles can be reset
+# only by a column every one of those roles allows. Partner Tier2 Support resets every
+# user (Microsoft's warning on the same page); Partner Tier1 Support only users with no
+# admin role. Eligible (PIM) roles are counted like active ones: an eligible admin is
+# treated as an admin, so no reset edge is drawn that the eligible role would forbid.
+# Administrative-unit-scoped assignments are not expanded (further restrictions apply).
+password_reset:
+  since: "matrix as published on the source page, read 2026-12-13"
+  all_columns: &all [password_admin, helpdesk_admin, auth_admin, user_admin, privileged_auth_admin, global_admin, partner_tier2]
+  no_role: [password_admin, helpdesk_admin, auth_admin, user_admin, privileged_auth_admin, global_admin, partner_tier1, partner_tier2]
+  role_assignable_group_member: [privileged_auth_admin, global_admin, partner_tier2]
+  other_role: [privileged_auth_admin, global_admin, partner_tier2]
+  # Columns held by tier-zero roles reach only admin users (users with a directory role or
+  # in a role-assignable group): control of the tenant already covers everyone else.
+  tier_zero_columns: [privileged_auth_admin, global_admin, partner_tier2]
+  targets:
+    authentication_administrator: [auth_admin, privileged_auth_admin, global_admin, partner_tier2]
+    directory_readers: *all
+    global_administrator: [privileged_auth_admin, global_admin, partner_tier2]
+    groups_administrator: [user_admin, privileged_auth_admin, global_admin, partner_tier2]
+    guest_inviter: *all
+    helpdesk_administrator: [helpdesk_admin, user_admin, privileged_auth_admin, global_admin, partner_tier2]
+    message_center_reader: [helpdesk_admin, auth_admin, user_admin, privileged_auth_admin, global_admin, partner_tier2]
+    password_administrator: *all
+    privileged_authentication_administrator: [privileged_auth_admin, global_admin, partner_tier2]
+    privileged_role_administrator: [privileged_auth_admin, global_admin, partner_tier2]
+    reports_reader: [helpdesk_admin, auth_admin, user_admin, privileged_auth_admin, global_admin, partner_tier2]
+    user_administrator: [user_admin, privileged_auth_admin, global_admin, partner_tier2]
+    user_experience_success_manager: [helpdesk_admin, auth_admin, user_admin, privileged_auth_admin, global_admin, partner_tier2]
+    usage_summary_reports_reader: [helpdesk_admin, auth_admin, user_admin, privileged_auth_admin, global_admin, partner_tier2]
+
+# Microsoft Graph application permissions (app roles on the Microsoft Graph service
+# principal, appId 00000003-0000-0000-c000-000000000000), matched on the role value.
+#     add_credential_sps   CAN_ADD_CREDENTIAL to every service principal (via added ownership)
+graph_app_roles:
+  rolemanagement.readwrite.directory:
+    tier_zero: true
+    privileged: true
+    capabilities: [grant_role]
+    primitive: A9
+    source: graph_grant_role
+  approleassignment.readwrite.all:
+    tier_zero: true
+    privileged: true
+    capabilities: [grant_role]
+    primitive: A10
+    source: graph_grant_app_roles
+  application.readwrite.all:
+    privileged: true
+    capabilities: [add_credential_all]
+    primitive: A11
+    source: graph_add_secret
+  serviceprincipalendpoint.readwrite.all:
+    privileged: true
+    capabilities: [add_credential_sps]
+    primitive: A12
+    source: graph_add_owner
+  group.readwrite.all:
+    privileged: true
+    capabilities: [add_member_regular]
+    primitive: A13
+    source: graph_add_member
+  groupmember.readwrite.all:
+    privileged: true
+    capabilities: [add_member_regular]
+    primitive: A13
+    source: graph_add_member
+  directory.readwrite.all:
+    privileged: true
+    capabilities: [add_member_regular]
+    primitive: A13
+    source: graph_add_member
+  roledefinition.readwrite.directory: {privileged: true}
+  user.readwrite.all: {privileged: true}
+  policy.readwrite.conditionalaccess: {privileged: true}
+  privilegedaccess.readwrite.azuread: {privileged: true}
+  user.manageidentities.all: {privileged: true}
+
+# Credential addition to Microsoft first-party service principals is blocked on almost
+# all of them since July 2024 (Exchange Online path fixed 2025-08-07), so first-party
+# targets are left out of every CAN_ADD_CREDENTIAL expansion.
+first_party_credential_block:
+  since: "2024-07"
+  source: first_party_block
+
+# Azure RBAC rules. A role assignment matches a rule when the collected role definition
+# permits one of `actions` / `data_actions` (wildcards and notActions honoured), or, when
+# the definition was not collected, when the role id or built-in name is listed.
+#   target: scope       -> edge to the assignment scope node
+#           resources   -> edges to resources of `resource_types` below the scope
+#   literal: the definition must hold the action string itself (e.g. "*")
+#   expand_admin: also ADMIN_TO identity-bearing resources below the scope
+#   needs_identity: only resources that run with a managed identity
+#   vault_mode: only Key Vaults in that permission model (access_policy / rbac)
+# Verified built-in role ids: Owner 8e3af657-a8ff-443c-a75c-2fe8c4bcb635,
+# Contributor b24988ac-6180-42a0-ab88-20f7382dd24c, User Access Administrator
+# 18d7d88d-d35e-4fb5-a5c3-7773c20a72d9, Role Based Access Control Administrator
+# f58310d9-a9f6-439a-9e8d-f62e7b41a168 (also in cloudg's BUILTIN_ROLES).
+arm_rules:
+  - id: A21
+    kind: CAN_GRANT_ROLE
+    target: scope
+    expand_admin: true
+    roles: [owner, user access administrator, role based access control administrator]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, 18d7d88d-d35e-4fb5-a5c3-7773c20a72d9, f58310d9-a9f6-439a-9e8d-f62e7b41a168]
+    actions: [microsoft.authorization/roleassignments/write]
+    source: https://bloodhound.specterops.io/resources/edges/az-user-access-administrator.md
+  - id: AZ-OWNER
+    kind: ADMIN_TO
+    target: scope
+    expand_admin: true
+    literal: true
+    roles: [owner, contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c]
+    actions: ["*"]
+    source: https://learn.microsoft.com/azure/role-based-access-control/scope-overview
+  - id: A22
+    kind: CAN_CONTROL_WORKLOAD
+    target: resources
+    needs_identity: true
+    resource_types: [microsoft.compute/virtualmachines, microsoft.compute/virtualmachinescalesets]
+    roles: [owner, contributor, virtual machine contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c, 9980e02c-c2be-4d73-94e8-173b1dc7cf3c]
+    actions:
+      - microsoft.compute/virtualmachines/runcommand/action
+      - microsoft.compute/virtualmachines/runcommands/write
+      - microsoft.compute/virtualmachines/extensions/write
+      - microsoft.compute/virtualmachinescalesets/extensions/write
+      - microsoft.compute/virtualmachinescalesets/virtualmachines/runcommand/action
+    source: https://bloodhound.specterops.io/resources/edges/az-vm-contributor.md
+  - id: A23
+    kind: CAN_CONTROL_WORKLOAD
+    target: resources
+    needs_identity: true
+    resource_types: [microsoft.compute/virtualmachines]
+    roles: [virtual machine administrator login]
+    role_ids: [1c0163c0-47e6-4577-8991-ea5c82e286e4]
+    data_actions: [microsoft.compute/virtualmachines/loginasadmin/action]
+    source: https://www.praetorian.com/blog/azure-rbac-privilege-escalations-azure-vm/
+  - id: A25
+    kind: CAN_CONTROL_WORKLOAD
+    target: resources
+    needs_identity: true
+    resource_types: [microsoft.automation/automationaccounts]
+    roles: [owner, contributor, automation contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c, f353d9bd-d4a6-484e-a77a-8050b599b867]
+    actions: [microsoft.automation/automationaccounts/runbooks/write, microsoft.automation/automationaccounts/jobs/write]
+    source: https://specterops.io/blog/2022/06/06/managed-identity-attack-paths-part-1-automation-accounts/
+  - id: A26
+    kind: CAN_CONTROL_WORKLOAD
+    target: resources
+    needs_identity: true
+    resource_types: [microsoft.web/sites, microsoft.web/sites/slots]
+    roles: [owner, contributor, website contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c, de139f84-1756-47ae-9be6-808fbbe84772]
+    actions: [microsoft.web/sites/write, microsoft.web/sites/slots/write]
+    source: https://specterops.io/blog/2023/02/15/abusing-azure-app-service-managed-identity-assignments/
+  - id: A27
+    kind: CAN_CONTROL_WORKLOAD
+    target: resources
+    needs_identity: true
+    resource_types: [microsoft.logic/workflows]
+    roles: [owner, contributor, logic app contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c]
+    actions: [microsoft.logic/workflows/write]
+    source: https://microsoft.github.io/Azure-Threat-Research-Matrix/CredentialAccess/AZT601/AZT601
+    note: "Logic App Contributor id not verified; matched by name or actions."
+  - id: A28
+    kind: CAN_CONTROL_WORKLOAD
+    target: resources
+    needs_identity: true
+    resource_types: [microsoft.containerservice/managedclusters]
+    roles: [owner, contributor, azure kubernetes service contributor role, azure kubernetes service cluster admin role]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c, ed7f3fbd-7b88-4dd4-9017-9adb7ce333f8, 0ab0b1a8-8aac-4efd-b8c2-3ee1fb270be8]
+    actions:
+      - microsoft.containerservice/managedclusters/runcommand/action
+      - microsoft.containerservice/managedclusters/listclusteradmincredential/action
+    source: https://microsoft.github.io/Azure-Threat-Research-Matrix/CredentialAccess/AZT601/AZT601
+  - id: A29
+    kind: CAN_READ_SECRETS
+    target: resources
+    vault_mode: access_policy
+    resource_types: [microsoft.keyvault/vaults]
+    roles: [owner, contributor, key vault contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c, f25e0fa2-a7c8-4377-a976-54943a77a395]
+    actions: [microsoft.keyvault/vaults/write]
+    source: https://securitylabs.datadoghq.com/articles/escalating-privileges-to-read-secrets-with-azure-key-vault-access-policies.md
+  - id: AZ-KV-DATA
+    kind: CAN_READ_SECRETS
+    target: resources
+    vault_mode: rbac
+    resource_types: [microsoft.keyvault/vaults]
+    roles: [key vault administrator, key vault secrets officer, key vault secrets user]
+    role_ids: [00482a5a-887f-4fb3-b363-3b7fe8e74483, b86a8fe4-44ce-4948-aee5-eccb2c155cd7]
+    data_actions: [microsoft.keyvault/vaults/secrets/getsecret/action]
+    source: https://bloodhound.specterops.io/resources/edges/az-key-vault-contributor.md
+    note: "Key Vault Secrets User id not verified; matched by name or data actions."
+  - id: A30
+    kind: CAN_ADD_CREDENTIAL
+    target: resources
+    resource_types: [microsoft.managedidentity/userassignedidentities]
+    roles: [owner, contributor, managed identity contributor]
+    role_ids: [8e3af657-a8ff-443c-a75c-2fe8c4bcb635, b24988ac-6180-42a0-ab88-20f7382dd24c, e40ec5ca-96e0-45a2-b4ff-59039f2c2b59]
+    actions: [microsoft.managedidentity/userassignedidentities/federatedidentitycredentials/write]
+    source: https://dirkjanm.io/persisting-with-federated-credentials-entra-apps-managed-identities/
+
+# Resource types whose resources carry identities worth expanding scopes to
+identity_bearing_types:
+  - microsoft.managedidentity/userassignedidentities
+  - microsoft.keyvault/vaults
+
+# Federated identity credential issuers shared by many unrelated customers: the subject
+# (and audience) is the only thing tying a token to this tenant. A broad subject on one of
+# these admits outsiders (CLOUDG-IAM-304 HIGH); on a private issuer, many of its workloads (MEDIUM).
+shared_issuers:
+  - token.actions.githubusercontent.com
+  - app.terraform.io
+  - gitlab.com
+  - accounts.google.com
+# Subjects that admit more than one workload
+broad_subject_markers: ["*", ":pull_request"]
