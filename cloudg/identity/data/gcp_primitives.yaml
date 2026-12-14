@@ -1,0 +1,303 @@
+# GCP privilege-escalation primitives for the opt-in identity layer
+# (cloudg/identity/gcp.py). Read only by cloudg/identity/_gcp_catalogue.py; nothing else in cloudg
+# loads this file, so editing it never changes existing output.
+#
+# permission_groups: named permission sets, referenced from roles as "@name".
+# roles:             curated permission subsets of predefined roles. Only the
+#                    permissions the primitives below look at are listed, not
+#                    the whole role. A collected custom role's
+#                    includedPermissions are used for roles not listed here.
+#                    "cloudg:owner" is a marker for the basic Owner role
+#                    (ADMIN_TO); no real role can hold it.
+# primitives:        permission(s) -> derived edge. A row matches when the
+#                    principal holds every permission in all_of and, if
+#                    any_of is given, at least one of any_of, on the target
+#                    (directly or inherited from project / folder / org).
+#   target:          service_account | workload | scope | custom_role
+#   target_types:    workload rows: CAI asset types the row applies to
+#   confidence:      "conditional" caps the edge below a definite grant
+#   token_kind:      CAN_IMPERSONATE only: access (OAuth) or id_token (OIDC)
+#   since / until:   when Google changed the behaviour, if it did
+# shared_issuers:    OIDC issuers whose tokens any tenant of the IdP can get
+version: 1
+
+permission_groups:
+  impersonate:
+    - iam.serviceAccounts.getAccessToken
+    - iam.serviceAccounts.signBlob
+    - iam.serviceAccounts.signJwt
+    - iam.serviceAccounts.implicitDelegation
+    - iam.serviceAccounts.getOpenIdToken
+  keys:
+    - iam.serviceAccountKeys.create
+    - storage.hmacKeys.create
+  deploy:
+    - compute.instances.create
+    - cloudfunctions.functions.create
+    - run.services.create
+    - run.jobs.create
+    - cloudscheduler.jobs.create
+    - cloudbuild.builds.create
+    - dataflow.jobs.create
+    - composer.environments.create
+    - dataproc.clusters.create
+    - notebooks.instances.create
+    - aiplatform.customJobs.create
+  control:
+    - compute.instances.setMetadata
+    - compute.instances.setServiceAccount
+    - compute.instances.osAdminLogin
+    - compute.projects.setCommonInstanceMetadata
+    - cloudfunctions.functions.update
+    - cloudfunctions.functions.sourceCodeSet
+    - run.services.update
+    - run.jobs.update
+  set_iam:
+    - resourcemanager.organizations.setIamPolicy
+    - resourcemanager.folders.setIamPolicy
+    - resourcemanager.projects.setIamPolicy
+    - iam.serviceAccounts.setIamPolicy
+
+roles:
+  roles/owner: ["*", "cloudg:owner"]
+  roles/editor:
+    ["@impersonate", "@keys", iam.serviceAccounts.actAs, "@deploy", "@control"]
+  roles/iam.securityAdmin: ["@set_iam"]
+  roles/iam.serviceAccountAdmin: [iam.serviceAccounts.setIamPolicy]
+  roles/iam.serviceAccountTokenCreator:
+    - iam.serviceAccounts.getAccessToken
+    - iam.serviceAccounts.signBlob
+    - iam.serviceAccounts.signJwt
+    - iam.serviceAccounts.implicitDelegation
+    - iam.serviceAccounts.getOpenIdToken
+  roles/iam.serviceAccountUser: [iam.serviceAccounts.actAs]
+  roles/iam.serviceAccountKeyAdmin: [iam.serviceAccountKeys.create]
+  roles/iam.serviceAccountOpenIdTokenCreator: [iam.serviceAccounts.getOpenIdToken]
+  roles/iam.workloadIdentityUser:
+    - iam.serviceAccounts.getAccessToken
+    - iam.serviceAccounts.getOpenIdToken
+  roles/iam.roleAdmin: [iam.roles.update]
+  roles/iam.organizationRoleAdmin: [iam.roles.update]
+  roles/resourcemanager.organizationAdmin:
+    - resourcemanager.organizations.setIamPolicy
+    - resourcemanager.folders.setIamPolicy
+    - resourcemanager.projects.setIamPolicy
+  roles/resourcemanager.folderAdmin:
+    - resourcemanager.folders.setIamPolicy
+    - resourcemanager.projects.setIamPolicy
+  roles/resourcemanager.folderIamAdmin: [resourcemanager.folders.setIamPolicy]
+  roles/resourcemanager.projectIamAdmin: [resourcemanager.projects.setIamPolicy]
+  roles/storage.hmacKeyAdmin: [storage.hmacKeys.create]
+  roles/compute.admin:
+    - compute.instances.create
+    - compute.instances.setMetadata
+    - compute.instances.setServiceAccount
+    - compute.instances.osAdminLogin
+    - compute.projects.setCommonInstanceMetadata
+  roles/compute.instanceAdmin.v1:
+    - compute.instances.create
+    - compute.instances.setMetadata
+    - compute.instances.setServiceAccount
+  roles/compute.instanceAdmin:
+    - compute.instances.create
+    - compute.instances.setMetadata
+    - compute.instances.setServiceAccount
+  roles/compute.osAdminLogin: [compute.instances.osAdminLogin]
+  roles/cloudfunctions.developer:
+    - cloudfunctions.functions.create
+    - cloudfunctions.functions.update
+    - cloudfunctions.functions.sourceCodeSet
+  roles/cloudfunctions.admin:
+    - cloudfunctions.functions.create
+    - cloudfunctions.functions.update
+    - cloudfunctions.functions.sourceCodeSet
+  roles/run.admin: [run.services.create, run.services.update, run.jobs.create, run.jobs.update]
+  roles/run.developer: [run.services.create, run.services.update, run.jobs.create, run.jobs.update]
+  roles/cloudbuild.builds.editor: [cloudbuild.builds.create]
+  roles/cloudscheduler.admin: [cloudscheduler.jobs.create]
+  roles/dataflow.developer: [dataflow.jobs.create]
+  roles/dataflow.admin: [dataflow.jobs.create]
+  roles/composer.admin: [composer.environments.create]
+  roles/composer.environmentAndStorageObjectAdmin: [composer.environments.create]
+  roles/dataproc.editor: [dataproc.clusters.create]
+  roles/dataproc.admin: [dataproc.clusters.create]
+  roles/notebooks.admin: [notebooks.instances.create]
+  roles/aiplatform.user: [aiplatform.customJobs.create]
+  roles/aiplatform.admin: [aiplatform.customJobs.create]
+
+primitives:
+  # --- service account: tokens -------------------------------------------
+  - id: G1
+    kind: CAN_IMPERSONATE
+    target: service_account
+    any_of: [iam.serviceAccounts.getAccessToken]
+    token_kind: access
+    description: can mint OAuth access tokens as
+    source: https://docs.cloud.google.com/iam/docs/service-account-permissions
+  - id: G2
+    kind: CAN_IMPERSONATE
+    target: service_account
+    any_of: [iam.serviceAccounts.signBlob, iam.serviceAccounts.signJwt]
+    token_kind: access
+    description: can sign a JWT and exchange it for an access token as
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G3
+    kind: CAN_IMPERSONATE
+    target: service_account
+    any_of: [iam.serviceAccounts.implicitDelegation]
+    token_kind: access
+    description: can request tokens through a delegation chain as
+    source: https://docs.cloud.google.com/iam/docs/service-account-permissions
+  - id: G4
+    kind: CAN_IMPERSONATE
+    target: service_account
+    any_of: [iam.serviceAccounts.getOpenIdToken]
+    token_kind: id_token
+    confidence: conditional
+    description: can mint OIDC ID tokens (ID tokens only, not access tokens) as
+    source: https://docs.cloud.google.com/iam/docs/service-account-permissions
+  # --- service account: durable credentials --------------------------------
+  - id: G5
+    kind: CAN_CREATE_KEY
+    target: service_account
+    any_of: [iam.serviceAccountKeys.create]
+    description: can create a user-managed key for
+    source: https://docs.cloud.google.com/iam/docs/service-account-permissions
+  - id: G18
+    kind: CAN_CREATE_KEY
+    target: service_account
+    any_of: [storage.hmacKeys.create]
+    description: can create a Cloud Storage HMAC key for
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-2/
+  # --- service account: policy --------------------------------------------
+  - id: G15
+    kind: CAN_GRANT_ROLE
+    target: service_account
+    any_of: [iam.serviceAccounts.setIamPolicy]
+    description: can grant itself any role (Token Creator included) on
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-2/
+  # --- service account: actAs + create a workload ---------------------------
+  - id: G6
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [compute.instances.create]
+    description: can start a Compute Engine VM that runs as
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G7
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [cloudfunctions.functions.create]
+    description: can deploy a Cloud Function that runs as
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G9
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [run.services.create, run.jobs.create]
+    description: can deploy a Cloud Run service or job that runs as
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G10
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [cloudscheduler.jobs.create]
+    description: can create a Cloud Scheduler job that authenticates as
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G11
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [cloudbuild.builds.create]
+    description: can run a Cloud Build build as
+    source: https://docs.cloud.google.com/build/docs/cloud-build-service-account-updates
+    since: "2024-05 (default build SA moved to the Compute Engine default SA)"
+  - id: G21
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [dataflow.jobs.create]
+    description: can launch a Dataflow job whose workers run as
+    source: https://praetorian.com/blog/google-cloud-platform-gcp-service-account-based-privilege-escalation-paths
+  - id: G22
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [composer.environments.create, dataproc.clusters.create]
+    description: can create a Composer environment or Dataproc cluster that runs as
+    source: https://docs.cloud.google.com/iam/docs/service-accounts-actas
+  - id: G22V
+    kind: CAN_DEPLOY_AS
+    target: service_account
+    all_of: [iam.serviceAccounts.actAs]
+    any_of: [notebooks.instances.create, aiplatform.customJobs.create]
+    description: can start a Vertex AI notebook or custom job that runs as
+    source: https://praetorian.com/blog/google-cloud-platform-gcp-service-account-based-privilege-escalation-paths
+  # --- workloads: run code inside an existing workload ----------------------
+  - id: G20
+    kind: CAN_CONTROL_WORKLOAD
+    target: workload
+    target_types: [compute.googleapis.com/Instance]
+    any_of:
+      - compute.instances.setMetadata
+      - compute.instances.osAdminLogin
+      - compute.projects.setCommonInstanceMetadata
+    description: can run code on (startup script, SSH keys or OS Login)
+    source: https://cloud.google.com/blog/products/identity-security/preventing-lateral-movement-in-google-compute-engine/
+  - id: G7U
+    kind: CAN_CONTROL_WORKLOAD
+    target: workload
+    target_types:
+      - cloudfunctions.googleapis.com/Function
+      - cloudfunctions.googleapis.com/CloudFunction
+    any_of: [cloudfunctions.functions.update, cloudfunctions.functions.sourceCodeSet]
+    description: can replace the code of
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G9U
+    kind: CAN_CONTROL_WORKLOAD
+    target: workload
+    target_types: [run.googleapis.com/Service]
+    any_of: [run.services.update]
+    description: can deploy a new revision of
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  - id: G9J
+    kind: CAN_CONTROL_WORKLOAD
+    target: workload
+    target_types: [run.googleapis.com/Job]
+    any_of: [run.jobs.update]
+    description: can change the container of
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+  # --- scopes: organization, folder, project --------------------------------
+  - id: G14
+    kind: CAN_GRANT_ROLE
+    target: scope
+    any_of:
+      - resourcemanager.organizations.setIamPolicy
+      - resourcemanager.folders.setIamPolicy
+      - resourcemanager.projects.setIamPolicy
+    description: can grant itself any role at (and below)
+    source: https://docs.cloud.google.com/iam/docs/resource-hierarchy-access-control
+  - id: G23
+    kind: ADMIN_TO
+    target: scope
+    any_of: ["cloudg:owner"]
+    description: holds the basic Owner role at
+    source: https://docs.cloud.google.com/iam/docs/resource-hierarchy-access-control
+  # --- custom roles ----------------------------------------------------------
+  - id: G13
+    kind: CAN_GRANT_ROLE
+    target: custom_role
+    any_of: [iam.roles.update]
+    description: can add any permission to a custom role it holds at
+    source: https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1
+
+# Multi-tenant OIDC issuers: Google calls checking only the issuer
+# "insufficient" for these, since every tenant of the IdP gets valid tokens.
+shared_issuers:
+  - token.actions.githubusercontent.com
+  - gitlab.com
+  - app.terraform.io
+  - agent.buildkite.com
+  - accounts.google.com
+shared_issuers_source: https://docs.cloud.google.com/iam/docs/best-practices-for-using-workload-identity-federation
