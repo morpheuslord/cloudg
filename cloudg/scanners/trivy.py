@@ -10,6 +10,7 @@ from typing import Any
 
 from cloudg.exceptions import ReportParseError, ScannerExecutionError
 from cloudg.scanners._errors import ScannerErrorLog
+from cloudg.scanners._shape import object_entries, walkable
 from cloudg.scanners.walk import ReportWalk
 from cloudg.schema.models import Finding, Severity
 
@@ -215,15 +216,63 @@ class TrivyScanner(ScannerErrorLog):
                 continue
 
             artifact = data.get("ArtifactName", str(file_path))
+            source = str(file_path)
             if data.get("ArtifactType") == "container_image":
-                findings.extend(scanner._parse_output(content, artifact))
+                findings.extend(scanner._parse_output(content, artifact, source=source))
             else:
                 # filesystem / repository scans: the fs parser also handles
                 # misconfigurations and secrets, so it covers everything else
-                findings.extend(scanner._parse_fs_output(content, artifact))
+                findings.extend(scanner._parse_fs_output(content, artifact, source=source))
         return findings
 
-    def _parse_fs_output(self, stdout: str, directory: str) -> list[Finding]:
+    def _malformed(self, detail: str, artifact: Any, source: str | None) -> None:
+        """Skip a part of the report that does not have Trivy's shape.
+
+        The default mode logs a warning and records the problem in
+        ``failures``, the way output that is not JSON is handled; strict
+        mode raises it (:class:`~cloudg.exceptions.ReportParseError` from
+        ``parse_report``)."""
+        logger.warning("Skipping part of Trivy output for %s: %s", artifact, detail)
+        self._bad_output(f"malformed report for {artifact}: {detail}", path=source)
+
+    def _results(self, data: Any, artifact: Any, source: str | None) -> list[dict[str, Any]]:
+        """The entries of the report's ``Results`` that are objects.
+
+        A report that is not an object, or whose ``Results`` is not a list,
+        gives none; an entry that is not an object is left out. Each one is
+        reported through :meth:`_malformed`."""
+        if not isinstance(data, dict):
+            self._malformed("not a Trivy JSON report", artifact, source)
+            return []
+        entries = object_entries(data.get("Results", []))
+        if entries is None:
+            self._malformed("'Results' is not a list", artifact, source)
+            return []
+        results: list[dict[str, Any]] = []
+        for result in entries:
+            if isinstance(result, dict):
+                results.append(result)
+            else:
+                self._malformed("an entry of 'Results' is not an object", artifact, source)
+        return results
+
+    def _result_items(
+        self, result: dict[str, Any], key: str, artifact: Any, source: str | None
+    ) -> Any:
+        """``result[key]`` (Vulnerabilities, Misconfigurations, Secrets) to walk.
+
+        An item that is not an object is already skipped by its own
+        parser, so only a value that cannot be walked at all (a number,
+        ``null``) is reported through :meth:`_malformed` and read as empty."""
+        items = result.get(key, [])
+        if walkable(items):
+            return items
+        self._malformed(f"'{key}' of a result is not a list", artifact, source)
+        return []
+
+    def _parse_fs_output(
+        self, stdout: str, directory: str, *, source: str | None = None
+    ) -> list[Finding]:
         """Parse Trivy filesystem scan JSON output."""
         findings: list[Finding] = []
 
@@ -238,25 +287,24 @@ class TrivyScanner(ScannerErrorLog):
             self._bad_output(f"fs output for {directory} is not JSON: {exc}")
             return []
 
-        results = data.get("Results", [])
-        for result in results:
+        for result in self._results(data, directory, source):
             target = result.get("Target", "")
             target_type = result.get("Type", "")
 
             # Vulnerabilities (from lock files, package manifests)
-            for vuln in result.get("Vulnerabilities", []):
+            for vuln in self._result_items(result, "Vulnerabilities", directory, source):
                 finding = self._parse_vulnerability(vuln, directory, target, target_type)
                 if finding:
                     findings.append(finding)
 
             # Misconfigurations (from IaC files)
-            for misconfig in result.get("Misconfigurations", []):
+            for misconfig in self._result_items(result, "Misconfigurations", directory, source):
                 finding = self._parse_misconfig(misconfig, directory, target)
                 if finding:
                     findings.append(finding)
 
             # Secret findings
-            for secret in result.get("Secrets", []):
+            for secret in self._result_items(result, "Secrets", directory, source):
                 finding = self._parse_secret(secret, directory, target)
                 if finding:
                     findings.append(finding)
@@ -302,7 +350,7 @@ class TrivyScanner(ScannerErrorLog):
             logger.debug("Failed to parse Trivy misconfiguration: %s", exc)
             return None
 
-    def _parse_output(self, stdout: str, image: str) -> list[Finding]:
+    def _parse_output(self, stdout: str, image: str, *, source: str | None = None) -> list[Finding]:
         """Parse Trivy JSON output."""
         findings: list[Finding] = []
 
@@ -316,19 +364,18 @@ class TrivyScanner(ScannerErrorLog):
             self._bad_output(f"output for {image} is not JSON: {exc}")
             return []
 
-        results = data.get("Results", [])
-        for result in results:
+        for result in self._results(data, image, source):
             target = result.get("Target", "")
             target_type = result.get("Type", "")
 
             # CVE vulnerabilities
-            for vuln in result.get("Vulnerabilities", []):
+            for vuln in self._result_items(result, "Vulnerabilities", image, source):
                 finding = self._parse_vulnerability(vuln, image, target, target_type)
                 if finding:
                     findings.append(finding)
 
             # Secret findings
-            for secret in result.get("Secrets", []):
+            for secret in self._result_items(result, "Secrets", image, source):
                 finding = self._parse_secret(secret, image, target)
                 if finding:
                     findings.append(finding)
