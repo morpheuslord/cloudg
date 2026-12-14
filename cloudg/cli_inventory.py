@@ -16,6 +16,7 @@ import click
 
 from cloudg import ui
 from cloudg.cli_helpers import _check_account_scope, _parse_region_flag
+from cloudg.cli_paths import analysis_flag_options, apply_analysis_flags, write_configured_analysis
 from cloudg.schema.versioning import OUTPUT_SCHEMA
 from cloudg.ui import console
 
@@ -324,6 +325,7 @@ def _merge_findings(
     "without a dedicated collector. Default: inventory.tagging_sweep (on).",
 )
 @click.option("-o", "--output", default="./reports", help="Output directory")
+@analysis_flag_options
 @click.pass_context
 def map_inventory(ctx: click.Context, **kwargs: Any) -> None:
     """Map the complete infrastructure inventory, with no scanners involved.
@@ -361,6 +363,7 @@ def map_inventory(ctx: click.Context, **kwargs: Any) -> None:
     _apply_scope_overrides(cfg, kwargs)
     _apply_org_overrides(cfg, kwargs)
     _apply_inventory_overrides(cfg, kwargs)
+    apply_analysis_flags(cfg, kwargs)
     _check_account_scope(cfg)
     sweep = cfg.inventory.tagging_sweep if kwargs["sweep"] is None else kwargs["sweep"]
     _show_map_config(cfg, sweep)
@@ -383,6 +386,9 @@ def map_inventory(ctx: click.Context, **kwargs: Any) -> None:
     # Optional merge with existing scanner findings
     if kwargs["findings_paths"]:
         _merge_findings(mapper, result, kwargs["findings_paths"], output_dir)
+
+    # Opt-in analyses (analysis section / --identity-paths ...): new files only
+    write_configured_analysis(cfg, result.assets, result.edges, output_dir)
 
     console.print()
     ui.success(f"Inventory map saved to [path]{output_dir}[/]")

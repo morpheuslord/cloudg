@@ -15,6 +15,7 @@ import click
 
 from cloudg import __version__, ui
 from cloudg.cli_commands import run
+from cloudg.cli_diff import diff
 from cloudg.cli_gate import gate
 from cloudg.cli_helpers import (
     _collect_inventory,
@@ -28,6 +29,7 @@ from cloudg.cli_helpers import (
     _show_scan_plan,
 )
 from cloudg.cli_inventory import deps, map_inventory
+from cloudg.cli_paths import paths
 from cloudg.log_format import LOG_FORMATS, setup_logging
 from cloudg.mcp.cli import mcp_group
 from cloudg.schema.versioning import OUTPUT_SCHEMA
@@ -594,6 +596,7 @@ def ingest(
 # ─────────────────────────────────────────────────────────────────────
 # RUN command (full pipeline): defined in cloudg.cli_commands
 # MAP / DEPS commands (inventory mapping): defined in cloudg.cli_inventory
+# DIFF / PATHS commands: defined in cloudg.cli_diff and cloudg.cli_paths
 # ─────────────────────────────────────────────────────────────────────
 
 cli.add_command(run)
@@ -601,6 +604,9 @@ cli.add_command(gate)
 cli.add_command(map_inventory)
 cli.add_command(deps)
 cli.add_command(mcp_group)
+# Opt-in analyses (1.0.0): snapshot diff, identity and attack paths
+cli.add_command(diff)
+cli.add_command(paths)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from cloudg.cli_helpers import (
     _resolve_run_scanners,
     _show_run_config,
 )
+from cloudg.cli_paths import analysis_flag_options, apply_analysis_flags, write_configured_analysis
 from cloudg.cli_run_helpers import (
     _collect_assets,
     _collection_verdict,
@@ -113,6 +114,7 @@ from cloudg.cli_run_helpers import (
     default=None,
     help="Regions to scan: 'all' for auto-discovery, or comma-separated list (e.g. 'us-east-1,eu-west-1')",
 )
+@analysis_flag_options
 @click.pass_context
 def run(ctx: click.Context, **kwargs: Any) -> None:
     """Run the full pipeline: collect → scan → normalise → render.
@@ -140,6 +142,7 @@ def run(ctx: click.Context, **kwargs: Any) -> None:
     # then apply CLI overrides
     cfg: CloudGConfig = ctx.obj or CloudGConfig()
     _apply_run_overrides(cfg, kwargs)
+    apply_analysis_flags(cfg, kwargs)
     _check_account_scope(cfg)
 
     scanner_list = _resolve_run_scanners(cfg, kwargs["scanners"])
@@ -162,6 +165,9 @@ def run(ctx: click.Context, **kwargs: Any) -> None:
 
     # Phases 3b to 5: ontology, RAG update, normalisation, reports, summary
     _post_scan_phases(cfg, kwargs, products, scanner_findings, iam_findings, output_dir)
+
+    # Opt-in analyses (analysis section / --identity-paths ...): new files only
+    write_configured_analysis(cfg, products.assets, products.edges, output_dir)
 
     status = _collection_verdict(products)
     if status:
