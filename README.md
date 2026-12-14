@@ -48,7 +48,7 @@ mkdir -p reports
 docker run --rm \
   -v ~/.aws:/home/cloudg/.aws:ro \
   -v "$PWD/reports:/app/reports" \
-  ghcr.io/morpheuslord/cloudg:0.8.0 run -p aws --regions us-east-1
+  ghcr.io/morpheuslord/cloudg:1.0.0 run -p aws --regions us-east-1
 ```
 
 With cloudg installed on your machine, the usual first runs look like this:
@@ -87,7 +87,7 @@ steps:
     with:
       role-to-assume: arn:aws:iam::123456789012:role/cloudg-github
       aws-region: us-east-1
-  - uses: morpheuslord/cloudg@v0.8.0
+  - uses: morpheuslord/cloudg@v1.0.0
     with:
       provider: aws
       fail-on: critical
@@ -108,8 +108,8 @@ The external scanners (Prowler, Checkov, Trivy, ScoutSuite) are separate executa
 The Docker image on GHCR bundles Prowler, Checkov and Trivy (ScoutSuite is not included, so run it separately and feed its report to `cloudg ingest`). It runs as the non-root user `cloudg` with `HOME=/home/cloudg` and its working directory at `/app`, so mount credentials under `/home/cloudg` and the output directory at `/app/reports`:
 
 ```bash
-docker pull ghcr.io/morpheuslord/cloudg:0.8.0
-docker run --rm ghcr.io/morpheuslord/cloudg:0.8.0 --version
+docker pull ghcr.io/morpheuslord/cloudg:1.0.0
+docker run --rm ghcr.io/morpheuslord/cloudg:1.0.0 --version
 ```
 
 Pin the version tag in CI; `latest` moves with every release. The [Docker guide](https://morpheuslord.github.io/cloudg/guides/docker/) covers Azure and GCP credentials, file ownership on Linux, and Compose. To build the image yourself from a checkout instead:

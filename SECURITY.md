@@ -2,12 +2,16 @@
 
 ## Supported versions
 
-Only the latest minor release gets security fixes. When 0.9.0 ships, 0.8.x
+The latest release line gets security fixes. 1.0.0 changes no existing
+behaviour, so upgrading from 0.8.x is a drop-in step; to give teams time to
+move, 0.8.x keeps getting security fixes (and only security fixes) alongside
+1.0.x. When the next minor release after 1.0 ships, the oldest supported line
 stops getting them.
 
 | Version | Supported |
 |---|---|
-| 0.8.x | yes |
+| 1.0.x | yes |
+| 0.8.x | security fixes only |
 | < 0.8 | no |
 
 ## Reporting a vulnerability

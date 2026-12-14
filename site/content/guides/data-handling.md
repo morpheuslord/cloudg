@@ -6,7 +6,7 @@ description: What cloudg reads, what it sends where, which files it writes and h
 What cloudg reads, what it sends where, which files it writes and how sensitive each one is. This page is written for the vendor security questionnaire, and every answer on it was checked against the code.
 { .lede }
 
-**Applies to** cloudg 0.8.0 and later, the PyPI package and `ghcr.io/morpheuslord/cloudg:0.8.0` &middot; **Related** [SECURITY.md](https://github.com/morpheuslord/cloudg/blob/main/SECURITY.md)
+**Applies to** cloudg 0.8.0 and later, the PyPI package and `ghcr.io/morpheuslord/cloudg:1.0.0` &middot; **Related** [SECURITY.md](https://github.com/morpheuslord/cloudg/blob/main/SECURITY.md)
 { .page-meta }
 
 cloudg is a command-line tool and a Python library that runs on infrastructure you control: a laptop, a CI runner, a container. There is no cloudg service, no account to create and no backend. Nothing it collects goes to the cloudg project or to anyone else unless you send it there.
