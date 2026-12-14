@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sys
 
-from _harness import instrumented, main, split, text
+from _harness import check, instrumented, main, split, text
 
 with instrumented():
     from cloudg.graph.ports import (
@@ -32,18 +32,18 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
 
     ranges = parse_port_ranges(port_range, protocol or None)
     for low, high in ranges:
-        assert MIN_PORT <= low <= high <= MAX_PORT, (port_range, protocol, ranges)
+        check(MIN_PORT <= low <= high <= MAX_PORT, (port_range, protocol, ranges))
 
     if covers_all_ports(ranges):
         for port in (MIN_PORT, MAX_PORT, len(probe) % (MAX_PORT + 1)):
-            assert port_in_ranges(port, ranges), (port, ranges)
+            check(port_in_ranges(port, ranges), (port, ranges))
 
     edge_type = _EDGE_TYPES[len(data) % len(_EDGE_TYPES)]
     edge = {"port_range": port_range, "protocol": protocol, "edge_type": edge_type}
     for low, high in edge_port_ranges(edge):
-        assert MIN_PORT <= low <= high <= MAX_PORT
+        check(MIN_PORT <= low <= high <= MAX_PORT)
 
-    assert isinstance(is_internet_source(probe), bool)
+    check(isinstance(is_internet_source(probe), bool))
 
 
 if __name__ == "__main__":

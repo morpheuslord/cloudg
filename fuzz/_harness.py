@@ -40,6 +40,19 @@ def instrumented() -> Iterator[None]:
         yield
 
 
+def check(condition: object, *context: object) -> None:
+    """Fail the run when ``condition`` is false, like ``assert`` but never stripped.
+
+    The harnesses state their properties with this instead of ``assert``:
+    ``python -O`` removes assert statements, which would quietly turn a
+    property into a no-op. It still raises AssertionError, so atheris
+    reports the input as a crash and the pytest replays catch it the same
+    way. ``context`` (the offending values) goes into the error message.
+    """
+    if not condition:
+        raise AssertionError(*context)
+
+
 def text(data: bytes) -> str:
     """The fuzz input as text, the way a report file read with errors replaced would be."""
     return data.decode("utf-8", errors="replace")

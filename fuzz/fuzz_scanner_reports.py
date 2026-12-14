@@ -27,7 +27,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _harness import instrumented, main
+from _harness import check, instrumented, main
 
 with instrumented():
     from cloudg.exceptions import ReportParseError
@@ -95,9 +95,9 @@ def TestOneInput(data: bytes) -> None:  # noqa: N802 - the name atheris expects
         report.unlink(missing_ok=True)
 
     for finding in findings:
-        assert isinstance(finding, Finding)
+        check(isinstance(finding, Finding))
         _normalise_title(finding.title)
-        assert isinstance(prowler_check_id(finding.source_finding_id), str)
+        check(isinstance(prowler_check_id(finding.source_finding_id), str))
 
 
 if __name__ == "__main__":
