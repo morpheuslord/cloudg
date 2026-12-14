@@ -1,0 +1,720 @@
+{
+  "AWSConfig": {
+    "computed": {},
+    "fields": {
+      "access_key_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "accounts": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "external_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "max_retries": {
+        "alias": null,
+        "default": 10,
+        "required": false
+      },
+      "organization": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "profile": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "regions": {
+        "alias": null,
+        "default": [
+          "us-east-1"
+        ],
+        "required": false
+      },
+      "retry_mode": {
+        "alias": null,
+        "default": "adaptive",
+        "required": false
+      },
+      "role_arn": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "role_name": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "role_session_name": {
+        "alias": null,
+        "default": "cloudg-scan",
+        "required": false
+      },
+      "secret_access_key": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "session_token": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "web_identity_token_file": {
+        "alias": null,
+        "default": null,
+        "required": false
+      }
+    }
+  },
+  "AWSOrganizationConfig": {
+    "computed": {},
+    "fields": {
+      "control_tower": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "enabled": {
+        "alias": null,
+        "default": false,
+        "required": false
+      },
+      "exclude_accounts": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "home_region": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "include_management_account": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "include_ous": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "include_suspended": {
+        "alias": null,
+        "default": false,
+        "required": false
+      },
+      "map_structure": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "role_name": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "use_governed_regions": {
+        "alias": null,
+        "default": true,
+        "required": false
+      }
+    }
+  },
+  "AzureConfig": {
+    "computed": {},
+    "fields": {
+      "all_subscriptions": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "certificate_path": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "child_resources": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "client_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "client_secret": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "data_plane": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "diagnostic_settings": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "entra_max_expansions": {
+        "alias": null,
+        "default": 1000,
+        "required": false
+      },
+      "entra_max_objects": {
+        "alias": null,
+        "default": 10000,
+        "required": false
+      },
+      "federated_token_file": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "managed_identity_client_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "map_entra": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "map_management_groups": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "max_child_parents": {
+        "alias": null,
+        "default": 500,
+        "required": false
+      },
+      "max_diagnostic_settings": {
+        "alias": null,
+        "default": 1000,
+        "required": false
+      },
+      "regions": {
+        "alias": null,
+        "default": [
+          "ALL"
+        ],
+        "required": false
+      },
+      "rest_concurrency": {
+        "alias": null,
+        "default": 8,
+        "required": false
+      },
+      "subscription_ids": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "tenant_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "use_managed_identity": {
+        "alias": null,
+        "default": false,
+        "required": false
+      }
+    }
+  },
+  "CloudGConfig": {
+    "computed": {},
+    "fields": {
+      "aws": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "azure": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "concurrency_limit": {
+        "alias": null,
+        "default": 5,
+        "required": false
+      },
+      "gcp": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "graph": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "inventory": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "log_file": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "log_format": {
+        "alias": null,
+        "default": "text",
+        "required": false
+      },
+      "ontology": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "provider": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "providers": {
+        "alias": null,
+        "default": [
+          "aws"
+        ],
+        "required": false
+      },
+      "rag": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "ratelimit": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "report": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "rulesets": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "scanners": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "terraform": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "verbose": {
+        "alias": null,
+        "default": false,
+        "required": false
+      }
+    }
+  },
+  "GCPConfig": {
+    "computed": {},
+    "fields": {
+      "api_timeout_seconds": {
+        "alias": null,
+        "default": 600.0,
+        "required": false
+      },
+      "asset_page_size": {
+        "alias": null,
+        "default": 1000,
+        "required": false
+      },
+      "cloud_identity_customer_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "collection_scope": {
+        "alias": null,
+        "default": "auto",
+        "required": false
+      },
+      "credentials_file": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "deep_sources": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "expand_predefined_roles": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "iam_policies": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "impersonate_service_account": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "map_hierarchy": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "max_dns_records_per_zone": {
+        "alias": null,
+        "default": 5000,
+        "required": false
+      },
+      "max_group_members": {
+        "alias": null,
+        "default": 5000,
+        "required": false
+      },
+      "max_groups": {
+        "alias": null,
+        "default": 2000,
+        "required": false
+      },
+      "max_role_expansions": {
+        "alias": null,
+        "default": 500,
+        "required": false
+      },
+      "max_scheduler_locations": {
+        "alias": null,
+        "default": 25,
+        "required": false
+      },
+      "max_vulnerability_occurrences": {
+        "alias": null,
+        "default": 5000,
+        "required": false
+      },
+      "org_policies": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "organization_id": {
+        "alias": null,
+        "default": null,
+        "required": false
+      },
+      "project_ids": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "regions": {
+        "alias": null,
+        "default": [
+          "ALL"
+        ],
+        "required": false
+      },
+      "rest_timeout_seconds": {
+        "alias": null,
+        "default": 60.0,
+        "required": false
+      },
+      "skip_asset_types": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "source_concurrency": {
+        "alias": null,
+        "default": 4,
+        "required": false
+      },
+      "vpc_service_controls": {
+        "alias": null,
+        "default": true,
+        "required": false
+      }
+    }
+  },
+  "GraphConfig": {
+    "computed": {},
+    "fields": {
+      "compute_attack_paths": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "export_cytoscape": {
+        "alias": null,
+        "default": false,
+        "required": false
+      },
+      "max_nodes_warn": {
+        "alias": null,
+        "default": 10000,
+        "required": false
+      },
+      "persist_graphml": {
+        "alias": null,
+        "default": true,
+        "required": false
+      }
+    }
+  },
+  "InventoryConfig": {
+    "computed": {},
+    "fields": {
+      "account_hierarchy": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "cloud_control": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "cloud_control_concurrency": {
+        "alias": null,
+        "default": 6,
+        "required": false
+      },
+      "cloud_control_exclude": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "cloud_control_types": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "exclude_services": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "iam_resource_edges": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "kubernetes": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "kubernetes_timeout": {
+        "alias": null,
+        "default": 10,
+        "required": false
+      },
+      "link_references": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "max_images_per_repository": {
+        "alias": null,
+        "default": 20,
+        "required": false
+      },
+      "services": {
+        "alias": null,
+        "default": [
+          "all"
+        ],
+        "required": false
+      },
+      "stack_resources": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "tagging_sweep": {
+        "alias": null,
+        "default": true,
+        "required": false
+      }
+    }
+  },
+  "OntologyConfig": {
+    "computed": {},
+    "fields": {
+      "enabled": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "export_formats": {
+        "alias": null,
+        "default": [
+          "turtle",
+          "json-ld"
+        ],
+        "required": false
+      },
+      "include_raw_metadata": {
+        "alias": null,
+        "default": false,
+        "required": false
+      }
+    }
+  },
+  "RAGConfig": {
+    "computed": {},
+    "fields": {
+      "chunk_strategy": {
+        "alias": null,
+        "default": "hybrid",
+        "required": false
+      },
+      "enabled": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "max_chunk_tokens": {
+        "alias": null,
+        "default": 2000,
+        "required": false
+      }
+    }
+  },
+  "ReportConfig": {
+    "computed": {},
+    "fields": {
+      "formats": {
+        "alias": null,
+        "default": [
+          "html",
+          "json",
+          "svg"
+        ],
+        "required": false
+      },
+      "inline_js": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "output_dir": {
+        "alias": null,
+        "default": "./reports",
+        "required": false
+      }
+    }
+  },
+  "RulesetConfig": {
+    "computed": {},
+    "fields": {
+      "load_external": {
+        "alias": null,
+        "default": true,
+        "required": false
+      },
+      "rules_dir": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      }
+    }
+  },
+  "ScannerConfig": {
+    "computed": {},
+    "fields": {
+      "checkov_extra_args": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "checkov_frameworks": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "enabled": {
+        "alias": null,
+        "default": [
+          "prowler",
+          "scoutsuite",
+          "checkov",
+          "trivy",
+          "iam"
+        ],
+        "required": false
+      },
+      "iac_directories": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "prowler_extra_args": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "scoutsuite_extra_args": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "timeout_seconds": {
+        "alias": null,
+        "default": 3600,
+        "required": false
+      },
+      "trivy_extra_args": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      },
+      "trivy_images": {
+        "alias": null,
+        "default": "<factory>",
+        "required": false
+      }
+    }
+  },
+  "TerraformConfig": {
+    "computed": {},
+    "fields": {
+      "enabled": {
+        "alias": null,
+        "default": false,
+        "required": false
+      },
+      "output_dir": {
+        "alias": null,
+        "default": "./reports/terraform",
+        "required": false
+      }
+    }
+  }
+}

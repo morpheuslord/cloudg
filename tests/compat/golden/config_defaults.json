@@ -1,0 +1,243 @@
+{
+  "aws": {
+    "access_key_id": null,
+    "accounts": [],
+    "external_id": null,
+    "max_retries": 10,
+    "organization": {
+      "control_tower": true,
+      "enabled": false,
+      "exclude_accounts": [],
+      "home_region": null,
+      "include_management_account": true,
+      "include_ous": [],
+      "include_suspended": false,
+      "map_structure": true,
+      "role_name": null,
+      "use_governed_regions": true
+    },
+    "profile": null,
+    "regions": [
+      "us-east-1"
+    ],
+    "retry_mode": "adaptive",
+    "role_arn": null,
+    "role_name": null,
+    "role_session_name": "cloudg-scan",
+    "secret_access_key": null,
+    "session_token": null,
+    "web_identity_token_file": null
+  },
+  "azure": {
+    "all_subscriptions": true,
+    "certificate_path": null,
+    "child_resources": true,
+    "client_id": null,
+    "client_secret": null,
+    "data_plane": true,
+    "diagnostic_settings": true,
+    "entra_max_expansions": 1000,
+    "entra_max_objects": 10000,
+    "federated_token_file": null,
+    "managed_identity_client_id": null,
+    "map_entra": true,
+    "map_management_groups": true,
+    "max_child_parents": 500,
+    "max_diagnostic_settings": 1000,
+    "regions": [
+      "ALL"
+    ],
+    "rest_concurrency": 8,
+    "subscription_ids": [],
+    "tenant_id": null,
+    "use_managed_identity": false
+  },
+  "concurrency_limit": 5,
+  "gcp": {
+    "api_timeout_seconds": 600.0,
+    "asset_page_size": 1000,
+    "cloud_identity_customer_id": null,
+    "collection_scope": "auto",
+    "credentials_file": null,
+    "deep_sources": true,
+    "expand_predefined_roles": true,
+    "iam_policies": true,
+    "impersonate_service_account": null,
+    "map_hierarchy": true,
+    "max_dns_records_per_zone": 5000,
+    "max_group_members": 5000,
+    "max_groups": 2000,
+    "max_role_expansions": 500,
+    "max_scheduler_locations": 25,
+    "max_vulnerability_occurrences": 5000,
+    "org_policies": true,
+    "organization_id": null,
+    "project_ids": [],
+    "regions": [
+      "ALL"
+    ],
+    "rest_timeout_seconds": 60.0,
+    "skip_asset_types": [
+      "k8s.io/Pod",
+      "k8s.io/Node",
+      "k8s.io/Event",
+      "events.k8s.io/Event",
+      "k8s.io/Endpoints",
+      "discovery.k8s.io/EndpointSlice",
+      "apps.k8s.io/ReplicaSet",
+      "apps.k8s.io/ControllerRevision",
+      "run.googleapis.com/Revision",
+      "cloudkms.googleapis.com/CryptoKeyVersion",
+      "secretmanager.googleapis.com/SecretVersion",
+      "serviceusage.googleapis.com/Service"
+    ],
+    "source_concurrency": 4,
+    "vpc_service_controls": true
+  },
+  "graph": {
+    "compute_attack_paths": true,
+    "export_cytoscape": false,
+    "max_nodes_warn": 10000,
+    "persist_graphml": true
+  },
+  "inventory": {
+    "account_hierarchy": true,
+    "cloud_control": true,
+    "cloud_control_concurrency": 6,
+    "cloud_control_exclude": [],
+    "cloud_control_types": [],
+    "exclude_services": [],
+    "iam_resource_edges": true,
+    "kubernetes": true,
+    "kubernetes_timeout": 10,
+    "link_references": true,
+    "max_images_per_repository": 20,
+    "services": [
+      "all"
+    ],
+    "stack_resources": true,
+    "tagging_sweep": true
+  },
+  "log_file": null,
+  "log_format": "text",
+  "ontology": {
+    "enabled": true,
+    "export_formats": [
+      "turtle",
+      "json-ld"
+    ],
+    "include_raw_metadata": false
+  },
+  "providers": [
+    "aws"
+  ],
+  "rag": {
+    "chunk_strategy": "hybrid",
+    "enabled": true,
+    "max_chunk_tokens": 2000
+  },
+  "ratelimit": {
+    "aws": {
+      "account_burst": null,
+      "account_max_rps": null,
+      "adaptive": true,
+      "breaker_cooldown_seconds": 60.0,
+      "breaker_threshold": 5,
+      "burst": null,
+      "deadline_seconds": 900.0,
+      "enabled": true,
+      "global_burst": null,
+      "global_max_rps": null,
+      "live_cooldown_seconds": null,
+      "max_backoff_seconds": 60.0,
+      "max_concurrency": null,
+      "max_retries": 8,
+      "max_rps": null,
+      "min_rps": null,
+      "retry_budget": 500,
+      "services": {}
+    },
+    "azure": {
+      "account_burst": null,
+      "account_max_rps": null,
+      "adaptive": true,
+      "breaker_cooldown_seconds": 60.0,
+      "breaker_threshold": 5,
+      "burst": null,
+      "deadline_seconds": 900.0,
+      "enabled": true,
+      "global_burst": null,
+      "global_max_rps": null,
+      "live_cooldown_seconds": null,
+      "max_backoff_seconds": 60.0,
+      "max_concurrency": null,
+      "max_retries": 8,
+      "max_rps": null,
+      "min_rps": null,
+      "retry_budget": 500,
+      "services": {}
+    },
+    "enabled": true,
+    "gcp": {
+      "account_burst": null,
+      "account_max_rps": null,
+      "adaptive": true,
+      "breaker_cooldown_seconds": 60.0,
+      "breaker_threshold": 5,
+      "burst": null,
+      "deadline_seconds": 900.0,
+      "enabled": true,
+      "global_burst": null,
+      "global_max_rps": null,
+      "live_cooldown_seconds": null,
+      "max_backoff_seconds": 60.0,
+      "max_concurrency": null,
+      "max_retries": 8,
+      "max_rps": null,
+      "min_rps": null,
+      "retry_budget": 500,
+      "services": {}
+    },
+    "live_caller_max_operations": 0,
+    "live_caller_window_seconds": 3600.0,
+    "live_cooldown_seconds": 120.0,
+    "live_max_concurrent": 1,
+    "live_max_concurrent_total": 2,
+    "live_operation_timeout_seconds": 3600.0
+  },
+  "report": {
+    "formats": [
+      "html",
+      "json",
+      "svg"
+    ],
+    "inline_js": true,
+    "output_dir": "./reports"
+  },
+  "rulesets": {
+    "load_external": true,
+    "rules_dir": "<root>/cloudg/rules"
+  },
+  "scanners": {
+    "checkov_extra_args": [],
+    "checkov_frameworks": [],
+    "enabled": [
+      "prowler",
+      "scoutsuite",
+      "checkov",
+      "trivy",
+      "iam"
+    ],
+    "iac_directories": [],
+    "prowler_extra_args": [],
+    "scoutsuite_extra_args": [],
+    "timeout_seconds": 3600,
+    "trivy_extra_args": [],
+    "trivy_images": []
+  },
+  "terraform": {
+    "enabled": false,
+    "output_dir": "./reports/terraform"
+  },
+  "verbose": false
+}

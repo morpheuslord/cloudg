@@ -1,0 +1,31 @@
+{
+  "entry_points": {
+    "cloudg.collectors": {
+      "aws": "cloudg.collectors.aws:AsyncAWSCollector",
+      "azure": "cloudg.collectors.azure:AzureCollector",
+      "gcp": "cloudg.collectors.gcp:GCPCollector"
+    },
+    "cloudg.scanners": {
+      "checkov": "cloudg.scanners.checkov:CheckovScanner",
+      "iam": "cloudg.scanners.iam_linter:IAMLinter",
+      "prowler": "cloudg.scanners.prowler:ProwlerScanner",
+      "scoutsuite": "cloudg.scanners.scoutsuite:ScoutSuiteScanner",
+      "trivy": "cloudg.scanners.trivy:TrivyScanner"
+    }
+  },
+  "extras": [
+    "all",
+    "aws",
+    "azure",
+    "dev",
+    "full",
+    "gcp",
+    "mcp"
+  ],
+  "name": "cloudg",
+  "requires_python": ">=3.11.5",
+  "scripts": {
+    "cloudg": "cloudg.cli:cli",
+    "cloudg-mcp": "cloudg.mcp.cli:main"
+  }
+}
