@@ -6,5 +6,5 @@
 # 3.11.0-3.11.4. The image runs 3.12 and CI gets the latest 3.11 patch.
 # Regenerate checkov.txt (every transitive dependency pinned by hash) with:
 #   uv pip compile --universal --python-version 3.11.5 --generate-hashes \
-#     deploy/requirements/checkov.in -o deploy/requirements/checkov.txt
+#     --override deploy/requirements/overrides.in deploy/requirements/checkov.in -o deploy/requirements/checkov.txt
 checkov==3.4.14

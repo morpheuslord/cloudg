@@ -860,7 +860,7 @@ class TestServiceFiltering:
         assert "gcp_dns_records" not in services and "gcp_scc" not in services
         assert "gcp_monitoring" in services
         hosts = {urlsplit(u).hostname for u in session.urls()}
-        assert "dns.googleapis.com" not in hosts
+        assert hosts.isdisjoint({"dns.googleapis.com"})
         assert not any("securitycenter" in u for u in session.urls())
 
     def test_mapper_binds_inventory_and_gcp_config(self):

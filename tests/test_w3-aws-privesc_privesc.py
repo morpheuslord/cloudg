@@ -188,7 +188,11 @@ def test_catalogue_loads_with_unique_ids_and_valid_kinds():
 
 def test_catalogue_credits_pathfinding_cloud():
     header = CATALOGUE_PATH.read_text(encoding="utf-8").split("version:", 1)[0]
-    assert "NOTICE" in header and "pathfinding.cloud" in header and "Apache License 2.0" in header
+    assert (
+        "NOTICE" in header
+        and "Datadog's pathfinding.cloud catalogue" in header
+        and "Apache License 2.0" in header
+    )
     from_pf = [p for p in load_catalogue() if p.source == "pathfinding.cloud"]
     assert from_pf and all(p.source_url.startswith("https://pathfinding.cloud/") for p in from_pf)
 

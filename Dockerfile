@@ -36,15 +36,18 @@ COPY deploy/requirements/prowler.txt deploy/requirements/checkov.txt /tmp/requir
 # Each scanner in its own venv, installing exactly the hash-pinned files: pip
 # refuses any package, version or download whose hash is not listed. A version
 # ARG that no longer matches its file fails the build instead of being ignored.
+# --no-deps because each file already lists every package, including the
+# security overrides from deploy/requirements/overrides.in that replace a
+# scanner's own exact pin; resolving again would reject those.
 RUN grep -q "^prowler==${PROWLER_VERSION} " /tmp/requirements/prowler.txt || \
         { echo "PROWLER_VERSION ${PROWLER_VERSION} is not the version in deploy/requirements/prowler.txt" >&2; exit 1; } && \
     python -m venv /opt/prowler && \
-    /opt/prowler/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements/prowler.txt
+    /opt/prowler/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements/prowler.txt
 
 RUN grep -q "^checkov==${CHECKOV_VERSION} " /tmp/requirements/checkov.txt || \
         { echo "CHECKOV_VERSION ${CHECKOV_VERSION} is not the version in deploy/requirements/checkov.txt" >&2; exit 1; } && \
     python -m venv /opt/checkov && \
-    /opt/checkov/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements/checkov.txt
+    /opt/checkov/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements/checkov.txt
 
 
 # ── Stage 2: Python Dependencies (changes only when uv.lock changes) ──

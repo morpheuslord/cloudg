@@ -209,9 +209,10 @@ jobs:
             uv.lock
 
       # Same Checkov release the Docker image pins, with every dependency
-      # pinned by hash (deploy/requirements/checkov.txt)
+      # pinned by hash (deploy/requirements/checkov.txt). --no-deps keeps the
+      # security overrides the file was compiled with, as the Dockerfile does.
       - name: Install Checkov
-        run: uv pip install --system --require-hashes -r deploy/requirements/checkov.txt
+        run: uv pip install --system --no-deps --require-hashes -r deploy/requirements/checkov.txt
 
       - name: Run Checkov on changed IaC files
         run: |

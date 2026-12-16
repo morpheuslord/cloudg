@@ -11,6 +11,16 @@ Sources for the ranges (PyPI JSON ``vulnerabilities`` field):
 * soupsieve GHSA-7g44-g9rc-x53w and GHSA-6655-6qjp-jx7x, fixed in 3.0.2;
   GHSA-mmhr-3c5m-f64f, fixed in 4.0.0
   (https://pypi.org/pypi/soupsieve/2.10/json)
+* pymongo GHSA-8fvv-fgr5-f8ch, fixed in 4.18.1; GHSA-qx36-8mw2-4r3x,
+  GHSA-v4x9-3549-crwv and GHSA-vp6j-j7w5-5xjj, fixed in 4.18.2;
+  GHSA-98qm-wvgf-w4cf, fixed in 4.18.3 (https://osv.dev, pymongo 4.15.1)
+* asteval GHSA-89v8-rhwq-hf77 and GHSA-9w56-46f6-3qhx, fixed in 1.0.9
+  (https://osv.dev, asteval 1.0.6)
+
+Prowler and Checkov pin pymongo (through huaweicloudsdkcore) and asteval
+exactly, so the fixed releases come from ``overrides.in``. That only works
+while both files are compiled with it and installed with ``--no-deps``; the
+last tests below hold both.
 
 The tests also hold the files that steer the tooling in line with the
 Dockerfile: the uv pin with the uv image, and the Python hint Dependabot reads
@@ -38,6 +48,10 @@ _PIN = re.compile(r"^(?P<name>[A-Za-z0-9._-]+)(\[[^\]]+\])?==(?P<version>[^\s;\\
 ADVISORIES: tuple[tuple[str, str, str], ...] = (
     ("soupsieve", "<3.0.2", "GHSA-7g44-g9rc-x53w, GHSA-6655-6qjp-jx7x"),
     ("soupsieve", "<4.0.0", "GHSA-mmhr-3c5m-f64f"),
+    ("pymongo", "<4.18.1", "GHSA-8fvv-fgr5-f8ch"),
+    ("pymongo", "<4.18.2", "GHSA-qx36-8mw2-4r3x, GHSA-v4x9-3549-crwv, GHSA-vp6j-j7w5-5xjj"),
+    ("pymongo", "<4.18.3", "GHSA-98qm-wvgf-w4cf"),
+    ("asteval", "<1.0.9", "GHSA-89v8-rhwq-hf77, GHSA-9w56-46f6-3qhx"),
 )
 
 
@@ -123,6 +137,24 @@ def test_advisory_hits_passes_fixed_soupsieve(version):
     assert advisory_hits([Pin("soupsieve", Version(version), "", 2)]) == []
 
 
+@pytest.mark.parametrize(
+    ("package", "version", "hits"),
+    [
+        ("pymongo", "4.15.1", 3),
+        ("pymongo", "4.18.1", 2),
+        ("pymongo", "4.18.2", 1),
+        ("pymongo", "4.18.3", 0),
+        ("pymongo", "4.20.3", 0),
+        ("asteval", "1.0.6", 1),
+        ("asteval", "1.0.8", 1),
+        ("asteval", "1.0.9", 0),
+        ("asteval", "1.0.10", 0),
+    ],
+)
+def test_advisory_hits_counts_each_open_range(package, version, hits):
+    assert len(advisory_hits([Pin(package, Version(version), "", 2)])) == hits
+
+
 def test_advisory_hits_ignores_other_packages():
     assert advisory_hits([Pin("beautifulsoup4", Version("2.10"), "", 2)]) == []
 
@@ -168,3 +200,75 @@ def test_dependabot_python_hint_matches_the_base_image():
     base = Version(_dockerfile_image_tag("python").split("-")[0])
     hint = (REQ_DIR / ".python-version").read_text().strip()
     assert hint == f"{base.major}.{base.minor}"
+
+
+# ── security overrides ──
+
+OVERRIDES = REQ_DIR / "overrides.in"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "cloudg.yml"
+
+
+def _override_specs() -> dict[str, SpecifierSet]:
+    specs = {}
+    for line in OVERRIDES.read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            name, spec = re.match(r"([A-Za-z0-9._-]+)(.*)", line).groups()
+            specs[_normalise(name)] = SpecifierSet(spec)
+    return specs
+
+
+def test_overrides_are_not_picked_up_as_a_lock_file():
+    """The pin tests glob *.txt; a loose override line there would fail them."""
+    assert OVERRIDES.suffix == ".in"
+    assert OVERRIDES not in TXT_FILES
+
+
+def test_every_override_closes_its_advisories():
+    specs = _override_specs()
+    assert set(specs) == {"pymongo", "asteval"}
+    for name, spec in specs.items():
+        floor = Version(next(s.version for s in spec if s.operator == ">="))
+        assert advisory_hits([Pin(name, floor, "", 2)]) == [], name
+
+
+@pytest.mark.parametrize("name", ["prowler", "checkov"])
+def test_lock_file_is_compiled_with_the_overrides(name):
+    header = (REQ_DIR / f"{name}.txt").read_text().splitlines()[1]
+    assert "--override deploy/requirements/overrides.in" in header
+
+
+@pytest.mark.parametrize("name", ["prowler", "checkov"])
+def test_regenerate_instructions_pass_the_overrides(name):
+    """The command written in the .in file is what the next person will run."""
+    assert "--override deploy/requirements/overrides.in" in (REQ_DIR / f"{name}.in").read_text()
+
+
+def test_locked_versions_satisfy_the_overrides():
+    pins = parse_pins((REQ_DIR / "prowler.txt").read_text()) + parse_pins(
+        (REQ_DIR / "checkov.txt").read_text()
+    )
+    for name, spec in _override_specs().items():
+        found = [p.version for p in pins if p.name == name]
+        assert found, name
+        assert all(v in spec for v in found), (name, found)
+
+
+@pytest.mark.parametrize("name", ["prowler", "checkov"])
+def test_dockerfile_installs_the_lock_file_without_resolving(name):
+    """Resolving again would trip over the scanner's own exact pin."""
+    line = next(
+        ln
+        for ln in DOCKERFILE.read_text().splitlines()
+        if f"/tmp/requirements/{name}.txt" in ln and "install" in ln
+    )
+    assert "--no-deps" in line and "--require-hashes" in line
+
+
+def test_ci_installs_checkov_without_resolving():
+    line = next(
+        ln
+        for ln in CI_WORKFLOW.read_text().splitlines()
+        if "requirements/checkov.txt" in ln and "install" in ln
+    )
+    assert "--no-deps" in line and "--require-hashes" in line

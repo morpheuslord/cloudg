@@ -215,6 +215,42 @@ jobs:
           # of failing on the duplicate file.
           skip-existing: true
 
+  release-assets:
+    # Attaches the wheel and sdist to the GitHub release, each with a cosign
+    # keyless signature bundle (.sigstore.json) tied to this workflow. Only a
+    # published release has somewhere to put them, so manual runs skip it.
+    needs: [plan, build]
+    if: github.event_name == 'release' && needs.plan.outputs.pypi == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      # Upload files to the release
+      contents: write
+      # Keyless cosign signing (OIDC), on this job only
+      id-token: write # nosemgrep: codacy.yaml.security.hard-coded-tokens -- OIDC permission scope, not a token value
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Verify with: cosign verify-blob <file> --bundle <file>.sigstore.json ...
+      # (see SECURITY.md)
+      - name: Sign the release files
+        run: |
+          set -euo pipefail
+          for f in dist/*; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber
+
   docker:
     needs: plan
     if: needs.plan.outputs.docker == 'true'
