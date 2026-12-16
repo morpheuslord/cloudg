@@ -2,7 +2,7 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-14)
 
 What a security team asks after the first map: who can become an administrator, which paths an attacker would take from the internet or a foothold to the data that matters, which ports actually reach a workload, and what changed since the last run. 1.0.0 answers those for AWS, Azure and GCP from the inventory cloudg already collects. Nothing that exists changes: every command, option, default, output file and finding is what it was in 0.8.0, a new compatibility suite checks that on every change, and every new analysis stays off until you call it or turn it on. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.0.0"`, or pull `ghcr.io/morpheuslord/cloudg:1.0.0`.
 
