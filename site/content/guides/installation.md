@@ -48,8 +48,8 @@ cloudg is published on PyPI as `cloudg` and on GitHub Container Registry as `ghc
 === "Docker"
 
     ```bash
-    docker pull ghcr.io/morpheuslord/cloudg:1.0.0
-    docker run --rm ghcr.io/morpheuslord/cloudg:1.0.0 --version
+    docker pull ghcr.io/morpheuslord/cloudg:1.0.1
+    docker run --rm ghcr.io/morpheuslord/cloudg:1.0.1 --version
     ```
 
 pipx and `uv tool` keep cloudg and its dependencies out of your other environments and put the `cloudg` and `cloudg-mcp` commands in `~/.local/bin`. Use pip into a virtualenv when you also want to `import cloudg` from your own Python code.
@@ -186,7 +186,7 @@ Check the version and that the command group loads:
 
 ```console
 $ cloudg --version
-cloudg, version 1.0.0
+cloudg, version 1.0.1
 $ cloudg --help
 Usage: cloudg [OPTIONS] COMMAND [ARGS]...
 ...
@@ -266,13 +266,13 @@ You should see "Ingested 1 findings from 1 tool(s), 1 after deduplication" and t
 === "Docker"
 
     ```bash
-    # replace 1.0.0 with the release you want
-    docker pull ghcr.io/morpheuslord/cloudg:1.0.0
+    # replace 1.0.1 with the release you want
+    docker pull ghcr.io/morpheuslord/cloudg:1.0.1
     ```
 
 For a source checkout, `git pull` and then reinstall: `uv pip install -e ".[all,dev]"`. Reinstalling matters when the entry points change. The `cloudg-mcp` console script arrived in 0.6.0, so an editable install made before that does not have it until you reinstall.
 
-Image tags follow the release version (`ghcr.io/morpheuslord/cloudg:1.0.0`), and `latest` moves with each release. Pin the version tag in CI so an upgrade happens when you choose.
+Image tags follow the release version (`ghcr.io/morpheuslord/cloudg:1.0.1`), and `latest` moves with each release. Pin the version tag in CI so an upgrade happens when you choose.
 
 Configuration files carry over. A `config.yaml` that still uses the old single `provider:` key is migrated to `providers: [...]` when it loads. Read the [changelog](../changelog.md) before upgrading across a minor version; it lists every changed default and output field.
 
