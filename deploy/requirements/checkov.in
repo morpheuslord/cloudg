@@ -1,7 +1,10 @@
 # Checkov for the Docker image (/opt/checkov venv) and the CI IaC scan. Keep
 # the version equal to CHECKOV_VERSION in the Dockerfile, which fails the
 # build when they differ.
+# The floor is Python 3.11.5, not 3.11: soupsieve's fixed releases (4.x) need
+# 3.11.5+, and a 3.11 floor makes uv add a vulnerable soupsieve 2.10 branch for
+# 3.11.0-3.11.4. The image runs 3.12 and CI gets the latest 3.11 patch.
 # Regenerate checkov.txt (every transitive dependency pinned by hash) with:
-#   uv pip compile --universal --python-version 3.11 --generate-hashes \
-#     deploy/requirements/checkov.in -o deploy/requirements/checkov.txt
+#   uv pip compile --universal --python-version 3.11.5 --generate-hashes \
+#     --override deploy/requirements/overrides.in deploy/requirements/checkov.in -o deploy/requirements/checkov.txt
 checkov==3.4.14

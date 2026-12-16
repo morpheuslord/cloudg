@@ -48,8 +48,8 @@ At run time the container works like this:
 === "Pull"
 
     ```bash
-    docker pull ghcr.io/morpheuslord/cloudg:1.0.0
-    docker tag ghcr.io/morpheuslord/cloudg:1.0.0 cloudg:latest
+    docker pull ghcr.io/morpheuslord/cloudg:1.0.1
+    docker tag ghcr.io/morpheuslord/cloudg:1.0.1 cloudg:latest
     ```
 
 === "Build"
@@ -60,7 +60,7 @@ At run time the container works like this:
     docker build -t cloudg:latest .
     ```
 
-Pulling is quicker than building, and you get the exact image the release workflow built. Releases are tagged with their version (`ghcr.io/morpheuslord/cloudg:1.0.0`) as well as `latest`; pin the version tag in anything automated, or the digest if you want to be sure the image never changes under you. The examples on this page use the local name `cloudg:latest`, which is what `docker compose` builds too.
+Pulling is quicker than building, and you get the exact image the release workflow built. Releases are tagged with their version (`ghcr.io/morpheuslord/cloudg:1.0.1`) as well as `latest`; pin the version tag in anything automated, or the digest if you want to be sure the image never changes under you. The examples on this page use the local name `cloudg:latest`, which is what `docker compose` builds too.
 
 Releases from 0.8.0 on are multi-arch: the same tag pulls a native `linux/arm64` image on Apple silicon, Graviton and other ARM hosts, and `linux/amd64` everywhere else. 0.7.1 and older are amd64 only, so on an ARM host they run under emulation. Building locally also works on an ARM machine; `docker buildx build --platform linux/arm64 .` cross-builds from an x86 host with QEMU, slowly.
 
@@ -70,7 +70,7 @@ Check it:
 
 ```console
 $ docker run --rm cloudg:latest --version
-cloudg, version 1.0.0
+cloudg, version 1.0.1
 ```
 
 ## Verify the image

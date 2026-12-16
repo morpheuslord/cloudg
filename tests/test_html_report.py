@@ -218,7 +218,7 @@ def test_rendered_markup_is_escaped_in_the_browser_code(tmp_path):
 
 def test_inline_js_embeds_the_vendored_libraries(tmp_path):
     page = _render(tmp_path)
-    assert "cdn.jsdelivr.net" not in page
+    assert not any(lib["cdn"] in page for lib in html_report.VENDORED_LIBRARIES.values())
     assert "<script src=" not in page
     assert "Chart.js v4.4.0" in page
     assert "d3js.org v7.9.0" in page

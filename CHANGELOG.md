@@ -2,7 +2,32 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
-## 1.0.0 (unreleased)
+## 1.0.1 (2026-12-16)
+
+A security release. Four parsers that read text cloudg did not write could be made to spin for minutes on a crafted input, and the scanners in the image carried known-vulnerable pymongo, asteval and soupsieve releases. Results are the same as in 1.0.0 for every input that finished before. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.0.1"`, or pull `ghcr.io/morpheuslord/cloudg:1.0.1`.
+
+Security:
+
+- Regex backtracking had no bound in four places, and each one now runs in linear time with the same matches as before:
+  - ScoutSuite results, read by `cloudg ingest --scoutsuite` and the MCP `ingest_reports` tool. A few megabytes of `={` kept either one busy for minutes, because the search for the `= {...}` object retried a greedy `.*` from every `=`. A plain scan finds the same object.
+  - AWS IAM wildcards in the offline policy evaluator. Every `*` became its own `.*`, so a pattern such as `*a*a*a` against a resource called `aaa...` could take hours per match. Runs of `*` are now a single gap, and the text between gaps is matched at its first occurrence, the way `fnmatch.translate` does it.
+  - Azure action wildcards in the identity analysis. Ten `*` in a row took about two minutes per action; runs of `*` are collapsed now.
+  - Azure API Management policies. A `validate-jwt`, `send-request` or `set-backend-service` tag that never closed was re-read to the end of the policy from each opening tag. Tags that cannot close are skipped.
+- The Checkov requirements in the image are compiled with a Python 3.11.5 floor, so soupsieve resolves to 4.1.5 only. The old 3.11 floor let a soupsieve 2.10 branch in for Python older than 3.11.5 (GHSA-mmhr-3c5m-f64f, GHSA-7g44-g9rc-x53w, GHSA-6655-6qjp-jx7x).
+- Prowler gets pymongo 4.18.3 instead of 4.15.1 (GHSA-vp6j-j7w5-5xjj, GHSA-v4x9-3549-crwv, GHSA-qx36-8mw2-4r3x, GHSA-8fvv-fgr5-f8ch, GHSA-98qm-wvgf-w4cf), and Checkov gets asteval 1.0.10 instead of 1.0.6 (GHSA-89v8-rhwq-hf77, GHSA-9w56-46f6-3qhx). The asteval fix is the one that matters most here: Checkov evaluates expressions from the Terraform it scans with asteval. Both scanners pin these exactly (Prowler through `huaweicloudsdkcore==3.1.204`), so the fixed releases come from `deploy/requirements/overrides.in`, and the image and CI install the hash-pinned files with `--no-deps` so pip does not resolve them back. Prowler 5.53.0 and Checkov 3.4.14 were installed this way and run. No other pin moved.
+- Checkov also depends on ecdsa 0.19.2, which has the Minerva timing advisory (GHSA-wj6h-64fc-37mp) and no fixed release. The attack recovers a private key by timing signatures; Checkov only verifies signatures against public keys, so it is not exposed.
+- Every checkout in the CI, CodeQL and Pages workflows sets `persist-credentials: false`, which zizmor reports as artipacked when it is missing. None of those jobs pushes.
+
+Supply chain:
+
+- `install.sh` downloads the uv 0.13.15 installer, the release the Docker image has pinned since PR 45, checked against its SHA-256. It was still fetching 0.13.13. A test keeps `install.sh`, the Dockerfile and `deploy/requirements/uv.txt` on the same uv.
+- `deploy/requirements/.python-version` says 3.12, the image's Python, so Dependabot stops resolving Prowler against a Python that only Prowler 3.x supports.
+- Offline tests check that every scanner pin carries a hash and that none sits inside a range an advisory has fixed.
+- The CodeQL workflow analyses Python and the GitHub Actions workflows only, with the `security-extended` query pack, and a new push cancels the run it replaces.
+- Eleven test assertions that CodeQL flagged, or would flag, as URL substring checks now compare the parsed host, the whole string or the full CDN URL. No library code changed for this.
+- Each GitHub release now carries the wheel and sdist, each with a cosign keyless signature bundle (`.sigstore.json`) made by `publish.yml`. SECURITY.md has the `cosign verify-blob` command.
+
+## 1.0.0 (2026-12-14)
 
 What a security team asks after the first map: who can become an administrator, which paths an attacker would take from the internet or a foothold to the data that matters, which ports actually reach a workload, and what changed since the last run. 1.0.0 answers those for AWS, Azure and GCP from the inventory cloudg already collects. Nothing that exists changes: every command, option, default, output file and finding is what it was in 0.8.0, a new compatibility suite checks that on every change, and every new analysis stays off until you call it or turn it on. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.0.0"`, or pull `ghcr.io/morpheuslord/cloudg:1.0.0`.
 

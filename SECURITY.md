@@ -81,6 +81,17 @@ cosign verify ghcr.io/morpheuslord/cloudg:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+* Release files: from 1.0.1 on, every GitHub release carries the wheel and
+  sdist, each with a cosign keyless signature bundle (`.sigstore.json`) made
+  by the same workflow. To check one:
+
+```bash
+cosign verify-blob cloudg-<version>-py3-none-any.whl \
+  --bundle cloudg-<version>-py3-none-any.whl.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/morpheuslord/cloudg/.github/workflows/publish.yml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Scope notes
 
 cloudg is a read-only auditing tool, but it handles sensitive material by

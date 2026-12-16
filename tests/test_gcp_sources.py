@@ -6,6 +6,8 @@ touches the network.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 
 from cloudg.coverage import CollectionCoverage, ServiceStatus
@@ -465,6 +467,12 @@ def edge(sourced, src, dst, et, rel=None):
     return has_edge(sourced["edges"], by_arn(a, src), by_arn(a, dst), et, rel)
 
 
+def _on_googleapis(url: str) -> bool:
+    """True when ``url`` is an https request to a Google API host (parsed, not a substring)."""
+    parts = urlsplit(url)
+    return parts.scheme == "https" and (parts.hostname or "").endswith(".googleapis.com")
+
+
 class TestSources:
     def test_dns_records(self, sourced):
         a = sourced["assets"]
@@ -702,7 +710,7 @@ class TestSources:
 
     def test_rest_requests_stay_on_the_fake(self, sourced):
         urls = sourced["session"].urls() + sourced["session"].urls("POST")
-        assert urls and all(u.startswith("https://") and ".googleapis.com/" in u for u in urls)
+        assert urls and all(_on_googleapis(u) for u in urls)
 
 
 class TestCoverage:
@@ -851,7 +859,9 @@ class TestServiceFiltering:
         services = {s.service for s in cov.services}
         assert "gcp_dns_records" not in services and "gcp_scc" not in services
         assert "gcp_monitoring" in services
-        assert not any("dns.googleapis.com" in u or "securitycenter" in u for u in session.urls())
+        hosts = {urlsplit(u).hostname for u in session.urls()}
+        assert hosts.isdisjoint({"dns.googleapis.com"})
+        assert not any("securitycenter" in u for u in session.urls())
 
     def test_mapper_binds_inventory_and_gcp_config(self):
         from cloudg.config import CloudGConfig

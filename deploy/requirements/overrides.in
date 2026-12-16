@@ -1,0 +1,17 @@
+# Security overrides for the scanner requirements. Both lock files are
+# compiled with this file passed to --override, because the scanners pin the
+# vulnerable versions exactly and no upstream release has moved past them yet:
+#
+#   pymongo: Prowler 5.53.0 pins huaweicloudsdkcore==3.1.204, which pins
+#     pymongo==4.15.1. 4.18.3 fixes GHSA-vp6j-j7w5-5xjj, GHSA-v4x9-3549-crwv,
+#     GHSA-qx36-8mw2-4r3x, GHSA-8fvv-fgr5-f8ch and GHSA-98qm-wvgf-w4cf. The
+#     newest Huawei SDK pins 4.18.2, so the 4.18 line is the closest match.
+#   asteval: Checkov 3.4.14 and 3.4.15 pin asteval==1.0.6. 1.0.9 fixes
+#     GHSA-89v8-rhwq-hf77 and GHSA-9w56-46f6-3qhx.
+#
+# An override wins over the scanner's own pin, so pip would see a conflict if
+# it resolved again. The Dockerfile and CI install the compiled files with
+# --no-deps: the file already lists every package. Drop a line here once the
+# scanner's own pin reaches the fixed release.
+pymongo>=4.18.3,<4.19
+asteval>=1.0.9,<1.1
