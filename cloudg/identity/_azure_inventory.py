@@ -148,7 +148,15 @@ class _Inventory:
 
 @lru_cache(maxsize=4096)
 def _pattern(action: str) -> re.Pattern[str]:
-    return re.compile("^" + ".*".join(re.escape(p) for p in action.lower().split("*")) + "$")
+    """Regex for an Azure action wildcard such as ``Microsoft.Compute/*/read``.
+
+    A run of ``*`` is one gap: ``**`` used to become ``.*.*``, which matches
+    the same text, but every extra ``.*`` multiplied the ways the regex
+    engine could split an action between them, so a role definition with
+    ten ``*`` in a row took minutes to compare with a single action.
+    """
+    parts = re.split(r"\*+", action.lower())
+    return re.compile("^" + ".*".join(re.escape(p) for p in parts) + "$")
 
 
 def _permits(allowed: Any, denied: Any, action: str) -> bool:

@@ -121,7 +121,10 @@ def test_202_shared_issuer_without_condition(found):
     (f,) = by_rule(found, "CLOUDG-IAM-202")
     assert f.severity == Severity.HIGH
     assert f.resource_arn == W.PROVIDER
-    assert "token.actions.githubusercontent.com" in f.title
+    assert f.title == (
+        "Workload identity provider trusts token.actions.githubusercontent.com "
+        "without an attribute condition"
+    )
 
 
 def test_202_not_raised_with_condition_or_private_issuer():

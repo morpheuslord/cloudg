@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 
 from cloudg.coverage import ServiceStatus
@@ -1284,7 +1286,10 @@ class _SearchPlane(FakeArm):
 
 
 def _dataplane(credential, base_url, scope):
-    if "search.windows.net" in base_url:
+    # Route on the parsed host: the collector builds https://<name>.search.windows.net
+    # and https://<workspace>.dev.azuresynapse.net base URLs.
+    host = urlsplit(base_url).hostname or ""
+    if host.endswith(".search.windows.net"):
         return FakeArm(
             {
                 "/datasources": [
@@ -1332,7 +1337,7 @@ def _dataplane(credential, base_url, scope):
                 ],
             }
         )
-    if "azuresynapse.net" in base_url:
+    if host.endswith(".azuresynapse.net"):
         return FakeArm(
             {
                 "/pipelines": [
