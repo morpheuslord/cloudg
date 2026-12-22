@@ -1,0 +1,11 @@
+# Packages left out of the scanner requirements (passed to uv pip compile
+# --excludes). Each one is replaced by something checkov.in installs.
+#
+#   orjson: Checkov reaches it through cloudsplaining and policy-sentry 0.13,
+#     and no orjson release fixes GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p,
+#     GHSA-xx49-6mph-j9xm or GHSA-x24x-6cph-g679 (3.13.0 is the newest).
+#     checkov.in installs meteorjson[orjson] instead: Trail of Bits' drop-in
+#     fork of orjson, whose orjson extra makes `import orjson` load
+#     meteorjson. policy-sentry 0.17 made the same move. Drop this line once
+#     Checkov's chain no longer needs orjson or an orjson release fixes them.
+orjson
