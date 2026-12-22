@@ -44,7 +44,7 @@ Prowler is enough for a first run. cloudg skips scanners it cannot find on `PATH
     docker run --rm \
       -v ~/.aws:/home/cloudg/.aws:ro \
       -v "$PWD/reports:/app/reports" \
-      ghcr.io/morpheuslord/cloudg:1.0.1 run -p aws --regions us-east-1
+      ghcr.io/morpheuslord/cloudg:1.0.2 run -p aws --regions us-east-1
     ```
 
     Add `-e AWS_PROFILE=audit` to pick a named profile. The reports end up in `./reports` exactly as below, so skip to [Open the report](#open-the-report).

@@ -2,6 +2,26 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
+## 1.0.2 (2026-12-22)
+
+A security release for the packages cloudg and its image install. Nothing cloudg does changes: every command, option, output and finding is what it was in 1.0.1. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.0.2"`, or pull `ghcr.io/morpheuslord/cloudg:1.0.2`.
+
+Security:
+
+- orjson is gone from both places it was installed. No orjson release fixes GHSA-8w9h-qcf8-jg86 (a wrong object key after a hash collision), GHSA-gxwc-9pfr-x84p and GHSA-x24x-6cph-g679 (heap overflows in the compact serializer) or GHSA-xx49-6mph-j9xm (a use-after-free on a released `memoryview`); 3.13.0 is the newest. meteorjson, Trail of Bits' drop-in fork that fixes them, takes its place:
+  - In `uv.lock`, policy-sentry 0.17.0 (the `full` extra) depends on meteorjson instead of orjson.
+  - In the Checkov image, `deploy/requirements/checkov.txt` is compiled with `--excludes deploy/requirements/excludes.in`, which leaves orjson out, and installs `meteorjson[orjson]`, whose `orjson` extra makes `import orjson` load meteorjson. Checkov reaches orjson through cloudsplaining and policy-sentry 0.13, which keep working unchanged; Checkov 3.4.14 was installed this way and run.
+- Two advisories have no fixed release and cannot be reached from cloudg, so they stay open:
+  - ecdsa 0.19.2 in the Checkov image (GHSA-wj6h-64fc-37mp, Minerva). The attack recovers a private key by timing signatures; Checkov only uses ecdsa to verify signatures on external check packages against public keys.
+  - Pillow 13.0.0 (GHSA-rr9w-vmjp-9cg9), through WeasyPrint in the `full` extra. The crash needs `ImageMath` integer division on an attacker's image; neither cloudg nor WeasyPrint uses `ImageMath`.
+
+Dependencies:
+
+- azure-mgmt-compute 39.1.0, google-auth 2.63.5, policy-sentry 0.17.0 and soupsieve 4.1.5, and ruff 0.17.7 for development.
+- The Docker image's uv moved to 0.14.0. `install.sh` downloads the 0.14.0 installer, checked against its SHA-256, and `deploy/requirements/uv.txt` pins 0.14.0 by hash, so all three install the same uv again.
+- The CodeQL actions in CI moved to 4.39.6.
+- Commits in this release are signed.
+
 ## 1.0.1 (2026-12-16)
 
 A security release. Four parsers that read text cloudg did not write could be made to spin for minutes on a crafted input, and the scanners in the image carried known-vulnerable pymongo, asteval and soupsieve releases. Results are the same as in 1.0.0 for every input that finished before. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.0.1"`, or pull `ghcr.io/morpheuslord/cloudg:1.0.1`.

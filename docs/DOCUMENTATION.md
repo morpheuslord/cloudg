@@ -294,7 +294,7 @@ The repository root is also a GitHub Action that runs `cloudg run` and this gate
   with:
     role-to-assume: arn:aws:iam::123456789012:role/cloudg-github
     aws-region: us-east-1
-- uses: morpheuslord/cloudg@v1.0.1
+- uses: morpheuslord/cloudg@v1.0.2
   with:
     provider: aws
     fail-on: critical
