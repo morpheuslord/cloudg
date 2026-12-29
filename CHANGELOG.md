@@ -2,7 +2,9 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
-## Unreleased
+## 1.1.0 (2026-12-29)
+
+New metadata, one repaired edge and newer dependencies. Every command, option and finding is what it was in 1.0.2, and files that 1.0.x wrote are read as before. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.1.0"`, or pull `ghcr.io/morpheuslord/cloudg:1.1.0`.
 
 Metadata that decides who can reach a resource, for tools that read cloudg's exports. Only new fields: every finding, edge type and existing field stays what it was, except for one edge that was lost before.
 
