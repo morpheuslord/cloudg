@@ -10,6 +10,7 @@ from typing import Any
 
 from cloudg.inventory._util import image_repository
 from cloudg.inventory.aws_services._base import (
+    public_statements,
     AWSServiceMixin,
     error_code,
     gather_limited,
@@ -95,6 +96,7 @@ def _function_metadata(fn: dict, env: dict[str, Any], extra: dict[str, Any]) -> 
         "event_sources": [m.get("EventSourceArn") for m in extra["mappings"]],
         "function_url_auth": extra["url_auth"],
         "policy_allows_public": extra["public_policy"],
+        "public_statements": extra["public_statements"],
         "tracing": (fn.get("TracingConfig") or {}).get("Mode"),
     }
 
@@ -143,12 +145,13 @@ class FunctionCollectorsMixin(AWSServiceMixin):
         image_uri = await self._lambda_image_uri(lam, fn, relations)
         relations += _event_source_relations(mappings.get(name, []))
         url_auth = await self._lambda_url_auth(lam, name)
-        public_policy = await self._lambda_policy(lam, name, relations)
+        public_policy, statements = await self._lambda_policy(lam, name, relations)
         extra = {
             "image_uri": image_uri,
             "mappings": mappings.get(name, []),
             "url_auth": url_auth,
             "public_policy": public_policy,
+            "public_statements": statements,
         }
         return self._asset(
             arn=arn,
@@ -194,14 +197,18 @@ class FunctionCollectorsMixin(AWSServiceMixin):
                 logger.debug("Function URL lookup failed for %s: %s", name, exc)
             return None
 
-    async def _lambda_policy(self, lam: Any, name: str, relations: list[dict | None]) -> bool:
-        """Add resource-policy invokers/grants; return whether it allows anyone."""
+    async def _lambda_policy(
+        self, lam: Any, name: str, relations: list[dict | None]
+    ) -> tuple[bool, list[dict[str, Any]] | None]:
+        """Add resource-policy invokers/grants; return whether it allows anyone, and
+        its statements about everybody (``None`` when it could not be read)."""
         try:
             pol = await lam.get_policy(FunctionName=name)
             pol_rels, public_policy = resource_policy_relations(pol.get("Policy"), self._account_id)
             relations.extend(pol_rels)
-            return public_policy
+            return public_policy, public_statements(pol.get("Policy"))
         except Exception as exc:
             if error_code(exc) != "ResourceNotFoundException":
                 logger.debug("Lambda policy read failed for %s: %s", name, exc)
-            return False
+                return False, None
+            return False, []

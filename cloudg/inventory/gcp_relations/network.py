@@ -44,6 +44,7 @@ def _network(ctx: GCPContext, out: Extracted) -> None:
         auto_create_subnetworks=d.get("autoCreateSubnetworks"),
         routing_mode=dig(d, "routingConfig", "routingMode"),
         mtu=_num(d.get("mtu")),
+        firewall_policy_order=d.get("networkFirewallPolicyEnforcementOrder"),
     )
 
 
@@ -120,6 +121,11 @@ def _firewall(ctx: GCPContext, out: Extracted) -> None:
     )
 
 
+# The parts of a rule's match that ``source_ranges``, ``destination_ranges`` and
+# ``protocols`` tell already.
+_PLAIN_MATCH = frozenset({"srcIpRanges", "destIpRanges", "layer4Configs"})
+
+
 @_extractor(
     "compute.googleapis.com/FirewallPolicy",
     "compute.googleapis.com/NetworkFirewallPolicy",
@@ -140,6 +146,12 @@ def _firewall_policy(ctx: GCPContext, out: Extracted) -> None:
                 "disabled": bool(r.get("disabled")),
                 "source_ranges": list(match.get("srcIpRanges") or []),
                 "destination_ranges": list(match.get("destIpRanges") or []),
+                "narrowed_by": sorted(k for k, v in match.items() if v and k not in _PLAIN_MATCH),
+                "targets": list(r.get("targetResources") or []),
+                "target_service_accounts": list(r.get("targetServiceAccounts") or []),
+                "target_secure_tags": [
+                    t.get("name") for t in _list(r.get("targetSecureTags")) if isinstance(t, dict)
+                ],
                 "protocols": [
                     {"protocol": c.get("ipProtocol"), "ports": c.get("ports") or []}
                     for c in _list(match.get("layer4Configs"))
@@ -150,8 +162,11 @@ def _firewall_policy(ctx: GCPContext, out: Extracted) -> None:
     for assoc in _list(d.get("associations")):
         if isinstance(assoc, dict):
             target = assoc.get("attachmentTarget")
+            # A hierarchical policy names an organization or a folder, not something of Compute.
+            above = str(target).startswith(("organizations/", "folders/"))
             out.add(
-                full_name(target, "compute") or full_name(target),
+                full_name(target, "cloudresourcemanager" if above else "compute")
+                or full_name(target),
                 EdgeType.GOVERNS,
                 "COMPLIANCE_GOVERNS",
             )

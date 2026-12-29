@@ -28,6 +28,19 @@ def _lb_metadata(lb: dict, listeners: list[dict], attrs: dict[str, str]) -> dict
     }
 
 
+def _classic_listeners(lb: dict) -> list[dict[str, Any]]:
+    """The listeners of a Classic Load Balancer, spelled like those of the newer ones."""
+    found = [d.get("Listener") or {} for d in lb.get("ListenerDescriptions", []) or []]
+    return [
+        {
+            "port": one.get("LoadBalancerPort"),
+            "protocol": one.get("Protocol"),
+            "target_port": one.get("InstancePort"),
+        }
+        for one in found
+    ]
+
+
 class LoadBalancingCollectorsMixin(AWSServiceMixin):
     # ------------------------------------------------------------------
     # ELBv2 (overrides the shallow base collector)
@@ -172,6 +185,7 @@ class LoadBalancingCollectorsMixin(AWSServiceMixin):
                             "vpc_id": lb.get("VPCId"),
                             "dns_name": lb.get("DNSName"),
                             "security_groups": lb.get("SecurityGroups", []),
+                            "listeners": _classic_listeners(lb),
                         },
                         relations=relations,
                         exposed=lb.get("Scheme") == "internet-facing",

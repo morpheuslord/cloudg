@@ -11,7 +11,7 @@ read, and the Sentinel specs run per onboarded Log Analytics workspace.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from cloudg.inventory.azure_graph.helpers import _get, _lower
 
@@ -39,6 +39,8 @@ class ChildSpec:
         nested: Specs applied to every returned child.
         when: Predicate on the parent draft (SKU, kind, feature flag).
         force_type: Always set ``child_type``, even when rows carry a type.
+        on_read: Called with the parent and the rows once they were read, also
+            when there are none, in place of making assets of them.
     """
 
     task: str
@@ -51,6 +53,7 @@ class ChildSpec:
     nested: tuple["ChildSpec", ...] = ()
     when: Callable[["_Draft"], bool] | None = None
     force_type: bool = False
+    on_read: Callable[["_Draft", list[dict[str, Any]]], None] | None = None
 
 
 def _kind_has(word: str) -> Callable[["_Draft"], bool]:
@@ -68,6 +71,32 @@ def _sku_in(*names: str) -> Callable[["_Draft"], bool]:
 
 def _prop_true(key: str) -> Callable[["_Draft"], bool]:
     return lambda d: bool(_get(d.props, key))
+
+
+def _firewall_rules(d: "_Draft", rows: list[dict[str, Any]]) -> None:
+    """Note a server's own firewall on it; 0.0.0.0-0.0.0.0 stands for Azure services."""
+    found = []
+    for row in rows:
+        p = _get(row, "properties") or {}
+        start = _get(p, "startIpAddress") or _get(p, "startIP")
+        end = _get(p, "endIpAddress") or _get(p, "endIP")
+        if start == end == "0.0.0.0":
+            d.md["allow_azure_services"] = True
+        else:
+            name = str(_get(row, "name") or "").rsplit("/", 1)[-1]
+            found.append({"name": name, "start": start, "end": end})
+    d.md["firewall_rules"] = found
+
+
+def _network_rule_set(d: "_Draft", rows: list[dict[str, Any]]) -> None:
+    """Note the network rule set of a messaging namespace on it."""
+    for row in rows:
+        p = _get(row, "properties") or {}
+        rules = _get(p, "ipRules") or []
+        d.md["network_default_action"] = _get(p, "defaultAction")
+        d.md["ip_rules"] = [_get(r, "ipMask") for r in rules if _get(r, "ipMask")]
+        if _get(p, "publicNetworkAccess"):
+            d.md["public_network_access"] = _get(p, "publicNetworkAccess")
 
 
 def _not_function(d: "_Draft") -> bool:
@@ -184,6 +213,22 @@ CHILD_SPECS: tuple[ChildSpec, ...] = (
     ),
     ChildSpec("event_hubs", ("microsoft.eventhub/namespaces",), "eventhubs", "2024-01-01"),
     ChildSpec(
+        "service_bus",
+        ("microsoft.servicebus/namespaces",),
+        "networkRuleSets/default",
+        "2021-11-01",
+        single=True,
+        on_read=_network_rule_set,
+    ),
+    ChildSpec(
+        "event_hubs",
+        ("microsoft.eventhub/namespaces",),
+        "networkRuleSets/default",
+        "2024-01-01",
+        single=True,
+        on_read=_network_rule_set,
+    ),
+    ChildSpec(
         "stream_analytics", ("microsoft.streamanalytics/streamingjobs",), "inputs", "2020-03-01"
     ),
     ChildSpec(
@@ -207,6 +252,34 @@ CHILD_SPECS: tuple[ChildSpec, ...] = (
     ),
     ChildSpec("kusto", ("microsoft.kusto/clusters",), "principalAssignments", "2023-08-15"),
     # ── data ──
+    ChildSpec(
+        "sql",
+        ("microsoft.sql/servers",),
+        "firewallRules",
+        "2021-11-01",
+        on_read=_firewall_rules,
+    ),
+    ChildSpec(
+        "sql",
+        ("microsoft.dbforpostgresql/flexibleservers",),
+        "firewallRules",
+        "2022-12-01",
+        on_read=_firewall_rules,
+    ),
+    ChildSpec(
+        "sql",
+        ("microsoft.dbformysql/flexibleservers",),
+        "firewallRules",
+        "2021-05-01",
+        on_read=_firewall_rules,
+    ),
+    ChildSpec(
+        "sql",
+        ("microsoft.cache/redis",),
+        "firewallRules",
+        "2023-08-01",
+        on_read=_firewall_rules,
+    ),
     ChildSpec("sql", ("microsoft.sql/servers",), "failoverGroups", "2021-11-01"),
     ChildSpec("sql", ("microsoft.sql/servers",), "auditingSettings", "2021-11-01"),
     ChildSpec(

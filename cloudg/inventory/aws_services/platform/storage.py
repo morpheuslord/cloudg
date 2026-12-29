@@ -10,7 +10,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from cloudg.inventory.aws_services._base import AWSServiceMixin, error_code, gather_limited, rel
+from cloudg.inventory.aws_services._base import (
+    AWSServiceMixin,
+    error_code,
+    gather_limited,
+    public_statements,
+    rel,
+)
 from cloudg.inventory.aws_services import _policy_grants
 from cloudg.schema.models import AssetType, CloudAsset, EdgeType
 
@@ -64,8 +70,35 @@ async def _s3_bucket_config(s3: Any, name: str) -> dict[str, Any]:
         )
         or {},
         "logging": (await _s3_safe(s3.get_bucket_logging, Bucket=name)).get("LoggingEnabled") or {},
-        "policy": (await _s3_safe(s3.get_bucket_policy, Bucket=name)).get("Policy"),
+        **await _s3_policy(s3, name),
     }
+
+
+async def _s3_policy(s3: Any, name: str) -> dict[str, Any]:
+    """The bucket policy, and whether it could be read: no policy is an answer."""
+    try:
+        return {
+            "policy": (await s3.get_bucket_policy(Bucket=name)).get("Policy"),
+            "policy_read": True,
+        }
+    except Exception as exc:
+        read = error_code(exc) == "NoSuchBucketPolicy"
+        if not read:
+            logger.debug("S3 get_bucket_policy failed: %s", exc)
+        return {"policy": None, "policy_read": read}
+
+
+def _s3_acl_public(acl: dict) -> list[str] | None:
+    """What the bucket's access list lets everybody do (``READ``, ``WRITE``)."""
+    if not acl:
+        return None
+    return sorted(
+        {
+            str(g.get("Permission"))
+            for g in acl.get("Grants", []) or []
+            if str((g.get("Grantee") or {}).get("URI", "")).endswith("/global/AllUsers")
+        }
+    )
 
 
 def _s3_wiring_relations(cfg: dict[str, Any]) -> list[dict | None]:
@@ -121,6 +154,8 @@ def _s3_metadata(
         "replication_rules": len(repl.get("Rules", []) or []),
         "access_logging_target": cfg["logging"].get("TargetBucket"),
         "policy_allows_public": public,
+        "public_statements": public_statements(cfg["policy"]) if cfg["policy_read"] else None,
+        "acl_allows_public": _s3_acl_public(acl),
     }
 
 

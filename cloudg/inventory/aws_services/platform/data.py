@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from cloudg.collectors.aws_services import rds_instance_metadata
-from cloudg.inventory.aws_services._base import AWSServiceMixin, rel
+from cloudg.inventory.aws_services._base import AWSServiceMixin, public_statements, rel
 from cloudg.schema.models import AssetType, CloudAsset, EdgeType
 
 logger = logging.getLogger(__package__)  # the package logger, as before the split
@@ -247,6 +247,7 @@ class DataCollectorsMixin(AWSServiceMixin):
                 "security_groups": vpc.get("SecurityGroupIds", []) or [],
                 "endpoint": d.get("Endpoint") or (d.get("Endpoints") or {}).get("vpc"),
                 "fine_grained_access": (d.get("AdvancedSecurityOptions") or {}).get("Enabled"),
+                "public_statements": public_statements(d.get("AccessPolicies")),
                 "node_to_node_encryption": (d.get("NodeToNodeEncryptionOptions") or {}).get(
                     "Enabled"
                 ),

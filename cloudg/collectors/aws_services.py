@@ -18,6 +18,53 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class InternetBlocks:
+    """VPC Block Public Access of a region: it stops what internet gateways let
+    in, whatever the routes and security groups say.
+
+    Args:
+        mode: ``off``, ``block-ingress`` or ``block-bidirectional``; ``None``
+            when it could not be read.
+        exclusions: The exclusion mode of each excluded VPC and subnet.
+    """
+
+    def __init__(self, mode: str | None, exclusions: dict[str, str]) -> None:
+        self.mode = mode
+        self.exclusions = exclusions
+
+    @classmethod
+    async def read(cls, ec2: Any) -> InternetBlocks:
+        """Read the region's setting and its exclusions; unread on failure."""
+        try:
+            found = await ec2.describe_vpc_block_public_access_options()
+            mode = (found.get("VpcBlockPublicAccessOptions") or {}).get("InternetGatewayBlockMode")
+            exclusions: dict[str, str] = {}
+            token: dict[str, str] = {}
+            while mode not in (None, "off"):
+                page = await ec2.describe_vpc_block_public_access_exclusions(**token)
+                for one in page.get("VpcBlockPublicAccessExclusions", []):
+                    if not str(one.get("State", "")).startswith(("delete", "disable")):
+                        short = str(one.get("ResourceArn", "")).rsplit("/", 1)[-1]
+                        exclusions[short] = str(one.get("InternetGatewayExclusionMode"))
+                if not page.get("NextToken"):
+                    break
+                token = {"NextToken": page["NextToken"]}
+            return cls(mode, exclusions)
+        except Exception as exc:
+            logger.debug("VPC Block Public Access unavailable: %s", exc)
+            return cls(None, {})
+
+    def of(self, *names: str | None) -> dict[str, Any]:
+        """The metadata of a VPC or subnet: the mode, and the exclusion that it or
+        the VPC around it has."""
+        found = [self.exclusions[n] for n in names if n in self.exclusions]
+        wide = "allow-bidirectional"
+        return {
+            "internet_gateway_block_mode": self.mode,
+            "internet_gateway_exclusion": wide if wide in found else next(iter(found), None),
+        }
+
+
 def rds_instance_metadata(db: dict[str, Any]) -> dict[str, Any]:
     """Engine, size and exposure fields of an RDS instance, shared by the
     base collector and the deep inventory collector."""
@@ -74,6 +121,12 @@ class CoreServiceCollectorsMixin:
                                         "subnet_id": inst.get("SubnetId"),
                                         "public_ip": inst.get("PublicIpAddress"),
                                         "private_ip": inst.get("PrivateIpAddress"),
+                                        "ipv6_addresses": [
+                                            ip["Ipv6Address"]
+                                            for card in inst.get("NetworkInterfaces", [])
+                                            for ip in card.get("Ipv6Addresses", [])
+                                            if ip.get("Ipv6Address")
+                                        ],
                                         "image_id": inst.get("ImageId"),
                                         "security_groups": [
                                             sg["GroupId"] for sg in inst.get("SecurityGroups", [])
@@ -168,6 +221,7 @@ class CoreServiceCollectorsMixin:
         try:
             async with session.client("ec2", region_name=self._region) as ec2:
                 response = await ec2.describe_vpcs()
+                blocks = await InternetBlocks.read(ec2)
                 for vpc in response.get("Vpcs", []):
                     tags = {t["Key"]: t["Value"] for t in vpc.get("Tags", [])}
                     assets.append(
@@ -183,6 +237,7 @@ class CoreServiceCollectorsMixin:
                                 "vpc_id": vpc["VpcId"],
                                 "cidr_block": vpc.get("CidrBlock"),
                                 "is_default": vpc.get("IsDefault", False),
+                                **blocks.of(vpc["VpcId"]),
                                 "state": vpc.get("State"),
                             },
                             raw_data=vpc,
@@ -199,6 +254,7 @@ class CoreServiceCollectorsMixin:
         try:
             async with session.client("ec2", region_name=self._region) as ec2:
                 response = await ec2.describe_subnets()
+                blocks = await InternetBlocks.read(ec2)
                 for subnet in response.get("Subnets", []):
                     tags = {t["Key"]: t["Value"] for t in subnet.get("Tags", [])}
                     assets.append(
@@ -216,6 +272,7 @@ class CoreServiceCollectorsMixin:
                                 "cidr_block": subnet.get("CidrBlock"),
                                 "availability_zone": subnet.get("AvailabilityZone"),
                                 "map_public_ip": subnet.get("MapPublicIpOnLaunch", False),
+                                **blocks.of(subnet["SubnetId"], subnet.get("VpcId")),
                             },
                             raw_data=subnet,
                         )

@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from cloudg.inventory.aws_services._base import (
+    public_statements,
     AWSServiceMixin,
     rel,
     resource_policy_relations,
@@ -60,6 +61,11 @@ def _http_integration_relations(integ: dict) -> list[dict | None]:
     return relations
 
 
+def _api_policy(text: Any) -> Any:
+    """The policy of a REST API, which AWS returns with every quote escaped."""
+    return text.replace('\\"', '"') if isinstance(text, str) else text
+
+
 class ApiGatewayCollectorsMixin(AWSServiceMixin):
     async def _collect_apigateway(self) -> list[CloudAsset]:
         assets: list[CloudAsset] = []
@@ -85,6 +91,9 @@ class ApiGatewayCollectorsMixin(AWSServiceMixin):
                 "api_type": "REST",
                 "api_id": api_id,
                 "endpoint_types": endpoint_types,
+                "execute_endpoint_disabled": bool(api.get("disableExecuteApiEndpoint")),
+                "public_statements": public_statements(_api_policy(api.get("policy"))),
+                "has_policy": bool(api.get("policy")),
                 "stages": stages,
                 "integrations": integrations[:200],
                 "unauthenticated_methods": sum(1 for i in integrations if i.get("auth") == "NONE"),

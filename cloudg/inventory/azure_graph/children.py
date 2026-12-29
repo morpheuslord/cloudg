@@ -143,6 +143,10 @@ class ChildFetcher:
                 stats.failures.append(error)
                 continue
             stats.rows += len(rows)
+            if spec.on_read is not None:
+                if parent is not None:
+                    spec.on_read(parent, rows)
+                continue
             created = self._apply(rows, parent, spec)
             children.extend(created)
         for nested in spec.nested:
