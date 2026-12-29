@@ -80,7 +80,7 @@ def _firewall_rules(d: "_Draft", rows: list[dict[str, Any]]) -> None:
         p = _get(row, "properties") or {}
         start = _get(p, "startIpAddress") or _get(p, "startIP")
         end = _get(p, "endIpAddress") or _get(p, "endIP")
-        if start == end == "0.0.0.0":
+        if start == end == "0.0.0.0":  # nosec B104  # an address rule; nothing listens here
             d.md["allow_azure_services"] = True
         else:
             name = str(_get(row, "name") or "").rsplit("/", 1)[-1]
