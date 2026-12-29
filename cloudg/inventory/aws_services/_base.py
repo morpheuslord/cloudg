@@ -198,6 +198,36 @@ def identifier_refs(env: dict[str, Any] | None) -> list[str]:
     return refs
 
 
+def public_statements(policy: Any) -> list[dict[str, Any]]:
+    """The statements of a resource policy that are about everybody, reduced to
+    what decides who gets in: effect, actions and conditions.
+
+    A ``Deny`` is included, because "everybody, but not from elsewhere" is two
+    statements. ``not_principal`` marks a statement for everybody but the
+    principals it names.
+    """
+    out: list[dict[str, Any]] = []
+    for st in policy_statements(policy):
+        everybody = "*" in policy_principals(st).get("AWS", [])
+        if not everybody and "NotPrincipal" not in st:
+            continue
+        found: dict[str, Any] = {
+            "effect": st.get("Effect"),
+            "actions": [str(a) for a in as_list(st.get("Action"))],
+            "conditions": {
+                str(op): {str(k): [str(v) for v in as_list(vals)] for k, vals in block.items()}
+                for op, block in (st.get("Condition") or {}).items()
+                if isinstance(block, dict)
+            },
+        }
+        if "NotAction" in st:
+            found["not_actions"] = [str(a) for a in as_list(st["NotAction"])]
+        if not everybody:
+            found["not_principal"] = True
+        out.append(found)
+    return out
+
+
 def resource_policy_relations(
     policy: Any, account_id: str | None
 ) -> tuple[list[dict | None], bool]:

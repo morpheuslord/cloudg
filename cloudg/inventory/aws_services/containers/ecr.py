@@ -6,7 +6,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from cloudg.inventory.aws_services._base import AWSServiceMixin, error_code, gather_limited, rel
+from cloudg.inventory.aws_services._base import (
+    AWSServiceMixin,
+    error_code,
+    gather_limited,
+    public_statements,
+    rel,
+)
 from cloudg.inventory.aws_services._policy_grants import principal_grants
 from cloudg.schema.models import AssetType, CloudAsset, EdgeType
 
@@ -102,31 +108,39 @@ class EcrCollectorsMixin(AWSServiceMixin):
         return images
 
     @staticmethod
-    async def _ecr_policy_grants(ecr: Any, name: str) -> tuple[list[dict | None], bool]:
-        """Principals the repository policy lets pull, plus whether anyone can."""
+    async def _ecr_policy_grants(
+        ecr: Any, name: str
+    ) -> tuple[list[dict | None], bool, list[dict[str, Any]] | None]:
+        """Principals the repository policy lets pull, whether anyone can, and its
+        statements about everybody (``None`` when it could not be read)."""
         try:
             pol = await ecr.get_repository_policy(repositoryName=name)
-            return principal_grants(
+            relations, public = principal_grants(
                 pol.get("policyText"), "repository policy grant", conditioned_public=True
             )
+            return relations, public, public_statements(pol.get("policyText"))
         except Exception as exc:
             if error_code(exc) != "RepositoryPolicyNotFoundException":
                 logger.debug("ECR policy read failed for %s: %s", name, exc)
-            return [], False
+                return [], False, None
+            return [], False, []
 
     async def _ecr_repository_asset(
         self, ecr: Any, repo: dict, registry: dict[str, Any]
     ) -> CloudAsset:
         name = repo["repositoryName"]
         images = await self._ecr_images(ecr, name)
-        relations, policy_public = await self._ecr_policy_grants(ecr, name)
+        relations, policy_public, statements = await self._ecr_policy_grants(ecr, name)
         enc = repo.get("encryptionConfiguration") or {}
         relations.append(rel(enc.get("kmsKey"), EdgeType.REFERENCES, "ENCRYPTED_BY_KMS"))
         return self._asset(
             arn=repo["repositoryArn"],
             name=name,
             asset_type=AssetType.CONTAINER_REGISTRY,
-            metadata=_repository_metadata(repo, registry, images, policy_public),
+            metadata={
+                **_repository_metadata(repo, registry, images, policy_public),
+                "public_statements": statements,
+            },
             relations=relations,
             raw=repo,
             exposed=policy_public,

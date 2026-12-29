@@ -340,6 +340,19 @@ _REDACT_KEYS = {
 REDACTED = "<redacted>"
 
 
+def _kept_item(entry: dict[str, Any]) -> dict[str, Any]:
+    """An instance metadata entry without its value, but for the name of the
+    instance group manager that Google notes there itself."""
+    value = str(entry.get("value"))
+    named = entry.get("key") == "created-by" and _MANAGER_RE.fullmatch(value)
+    return {"key": entry.get("key"), "value": value if named else REDACTED}
+
+
+_MANAGER_RE = re.compile(
+    r"projects/[\w.:-]{1,100}/(?:zones|regions)/[\w-]{1,60}/instanceGroupManagers/[\w-]{1,100}"
+)
+
+
 def scrub(data: Any) -> Any:
     """Copy of resource JSON with secret-bearing values removed.
 
@@ -371,8 +384,7 @@ def scrub(data: Any) -> Any:
                     out[k] = {
                         **{mk: mv for mk, mv in item.items() if mk != "items"},
                         "items": [
-                            {"key": e.get("key"), "value": REDACTED} if isinstance(e, dict) else e
-                            for e in item["items"]
+                            _kept_item(e) if isinstance(e, dict) else e for e in item["items"]
                         ],
                     }
                 else:

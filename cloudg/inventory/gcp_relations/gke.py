@@ -60,6 +60,11 @@ def _gke_cluster(ctx: GCPContext, out: Extracted) -> None:
         subnetwork=sub,
         endpoint=d.get("endpoint"),
         public_endpoint=public_endpoint,
+        dns_endpoint_external=bool(
+            dig(d, "controlPlaneEndpointsConfig", "dnsEndpointConfig", "allowExternalTraffic")
+        )
+        if d.get("controlPlaneEndpointsConfig")
+        else None,
         private_nodes=bool(pcc.get("enablePrivateNodes")),
         master_authorized_networks_enabled=authorized,
         master_authorized_networks=cidrs,

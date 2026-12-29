@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from cloudg.inventory.aws_services._base import (
+    public_statements,
     AWSServiceMixin,
     arns_in,
     gather_limited,
@@ -70,7 +71,11 @@ class MessagingCollectorsMixin(AWSServiceMixin):
             arn=arn,
             name=arn.rsplit(":", 1)[-1],
             asset_type=asset_type,
-            metadata={**metadata, "policy_allows_public": public},
+            metadata={
+                **metadata,
+                "policy_allows_public": public,
+                "public_statements": public_statements(policy),
+            },
             relations=relations,
             exposed=public,
             aliases=aliases,

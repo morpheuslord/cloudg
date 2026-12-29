@@ -72,6 +72,16 @@ def _instance(ctx: GCPContext, out: Extracted) -> None:
             dig(d, "confidentialInstanceConfig", "enableConfidentialCompute")
         ),
         metadata_keys=[i.get("key") for i in md_items if isinstance(i, dict)],
+        created_by=next(
+            (
+                str(i.get("value"))
+                for i in md_items
+                if isinstance(i, dict)
+                and i.get("key") == "created-by"
+                and "/instanceGroupManagers/" in str(i.get("value"))
+            ),
+            "",
+        ),
     )
     for ip in public_ips:
         out.alias(ip)

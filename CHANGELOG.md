@@ -2,6 +2,17 @@
 
 Notable changes per release. Patch releases are folded into the major entry they belong to.
 
+## Unreleased
+
+Metadata that decides who can reach a resource, for tools that read cloudg's exports. Only new fields: every finding, edge type and existing field stays what it was, except for one edge that was lost before.
+
+- AWS: `public_statements` on queues, topics, functions, repositories, buckets, OpenSearch domains and REST APIs holds the policy statements about everybody, with their conditions; it is `null` where the policy could not be read. Buckets have `acl_allows_public`, Classic Load Balancers `listeners`, instances `ipv6_addresses`, REST APIs `has_policy` and `execute_endpoint_disabled`. VPCs and subnets have `internet_gateway_block_mode` and `internet_gateway_exclusion` (VPC Block Public Access).
+- Azure: `firewall_rules` and `allow_azure_services` on SQL, PostgreSQL and MySQL servers and on Redis; `network_default_action`, `ip_rules` and `public_network_access` on Service Bus and Event Hubs namespaces.
+- Google Cloud: rules of firewall policies say what narrows them (`narrowed_by`, `targets`, `target_service_accounts`, `target_secure_tags`), networks have `firewall_policy_order`, clusters `dns_endpoint_external`, and instances `created_by`, the name of the instance group manager that made them, or an empty string.
+- Fixed: a hierarchical firewall policy is linked to the organization or folder that it governs. The edge pointed at a name that does not exist and was dropped.
+
+The new calls are `ec2:DescribeVpcBlockPublicAccessOptions` and `ec2:DescribeVpcBlockPublicAccessExclusions` on AWS, and the `firewallRules` and `networkRuleSets` children on Azure. All of them read only, and a call that is refused leaves the field `null` or away.
+
 ## 1.0.2 (2026-12-22)
 
 A security release for the packages cloudg and its image install. Nothing cloudg does changes: every command, option, output and finding is what it was in 1.0.1. Upgrade with `pipx upgrade cloudg` or `pip install -U "cloudg[all]==1.0.2"`, or pull `ghcr.io/morpheuslord/cloudg:1.0.2`.
